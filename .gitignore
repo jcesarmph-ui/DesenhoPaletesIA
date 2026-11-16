@@ -30,3 +30,6 @@ modelos/
 *.pt
 *.joblib
 *.pkl
+
+# instruções do Claude Code: ficam só no PC (cópia no repositório privado claude-config)
+CLAUDE.md
