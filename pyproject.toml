@@ -10,7 +10,9 @@ dynamic = ["version"]  # vem de src/desenho_paletes/__init__.py (__version__)
 description = "Rede neural que propõe o desenho do palete de cada material e aprende com o uso"
 requires-python = ">=3.12"
 # As bibliotecas entram etapa por etapa (leitura do DXF, rede neural, tela), cada uma com o porquê.
-dependencies = []
+dependencies = [
+    "pymupdf>=1.24",   # lê texto, cotas e posição dos desenhos em PDF
+]
 
 [project.optional-dependencies]
 # Ferramentas só de desenvolvimento
