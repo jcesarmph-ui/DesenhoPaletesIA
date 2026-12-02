@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from desenho_paletes import __version__
 from desenho_paletes.dados.repositorio import ConflitoDeEdicao, Regra, RepositorioRegras
 from desenho_paletes.interface.estilo import TEMAS, folha_de_estilo
+from desenho_paletes.interface.tema_icones import icone
 
 ATUALIZAR_A_CADA_MS = 30_000
 
@@ -101,14 +102,12 @@ class JanelaManual(QMainWindow):
         cab.addWidget(titulo, 0, Qt.AlignmentFlag.AlignCenter)
         dir_ = QHBoxLayout()
         dir_.setSpacing(10)
-        modo = QLabel("Modo edição")
-        modo.setObjectName("modo")
         self._btn_tema = QPushButton()
         self._btn_tema.setCursor(Qt.CursorShape.PointingHandCursor)
         self._btn_tema.clicked.connect(self.trocar_tema)
         versao = QLabel(f"v{__version__}")
         versao.setObjectName("versao")
-        for w in (modo, self._btn_tema, versao):
+        for w in (self._btn_tema, versao):
             dir_.addWidget(w)
         cab.addLayout(dir_, 1)
         cab.setAlignment(dir_, Qt.AlignmentFlag.AlignRight)
@@ -189,7 +188,8 @@ class JanelaManual(QMainWindow):
         self.setStyleSheet(folha_de_estilo(self._tema))
         self._fundo.tema = self._tema
         self._fundo.update()
-        self._btn_tema.setText("☀" if self._tema == "escuro" else "☾")
+        nome = "light_mode" if self._tema == "escuro" else "dark_mode"
+        self._btn_tema.setIcon(icone(nome, TEMAS[self._tema]["texto"]))
         self._btn_tema.setToolTip(
             "Mudar para modo claro" if self._tema == "escuro" else "Mudar para modo escuro"
         )

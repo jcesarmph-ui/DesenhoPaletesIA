@@ -73,6 +73,8 @@ já conhecido nunca se repita.
 |---|---|
 | **Python 3.12+** | Linguagem de todo o projeto |
 | **Rede neural** (scikit-learn ou PyTorch — escolhida medindo as duas) | Propor a composição e as medidas do palete |
+| **PyMuPDF** | Ler carimbo, dimensão do item e cotas dos desenhos em PDF |
+| **PySide6** | Interface do Manual de regras (visual "Prancheta azul", modo escuro e claro) |
 | **ezdxf** | Ler os desenhos existentes e gerar o desenho novo em DXF |
 | **SQLite** | Manual vivo de regras e exemplos |
 | **pytest** | Testes automáticos com dados fictícios |
@@ -88,8 +90,8 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
 ## 🗺️ Roteiro
 
 - [x] **Etapa 0** — Fundação (projeto, testes, decisões)
-- [ ] **Etapa 1** — Ler os desenhos existentes (peças, cotas, textos e instruções)
-- [ ] **Etapa 2** — Manual vivo de regras
+- [x] **Etapa 1** — Ler os desenhos existentes: o leitor extrai carimbo, dimensão do item e cotas do palete e gera um inventário; só os desenhos completos entram no aprendizado
+- [x] **Etapa 2** — Manual vivo de regras: cada regra guarda o quê, o porquê, a origem, a versão e quem salvou; conflito de edição avisado e Lixeira com restauração
 - [ ] **Etapa 3** — Base de exemplos (reais + fictícios)
 - [ ] **Etapa 4** — Rede neural que propõe o palete (medida de acerto treino × teste)
 - [ ] **Etapa 5** — Gerar o desenho para o CAD
