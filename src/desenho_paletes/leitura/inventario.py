@@ -15,7 +15,16 @@ from desenho_paletes.leitura.leitor_pdf import ler_pdf
 COLUNAS = [
     "pasta", "arquivo", "obsoleto", "codigo", "esp", "larg", "comp", "palete_menor",
     "palete_maior", "cotas_h", "cotas_v", "peso_palete_kg", "capacidade_kg", "data", "problema",
+    "completo",
 ]
+
+
+def esta_completo(linha: dict) -> bool:
+    """Só serve para aprender o desenho que tem dimensão do item E cotas do palete.
+
+    Regra do usuário (2026-12-02): os que não têm essas informações são ignorados.
+    """
+    return all(linha.get(c) for c in ("esp", "larg", "comp", "palete_menor", "cotas_h"))
 
 
 def gerar(pasta: Path, saida: Path) -> list[dict]:
@@ -40,6 +49,8 @@ def gerar(pasta: Path, saida: Path) -> list[dict]:
             problema="" if d.palete else "sem cotas",
         )
         linhas.append(linha)
+    for linha in linhas:
+        linha["completo"] = int(esta_completo(linha))
     with saida.open("w", newline="", encoding="utf-8-sig") as f:  # -sig: Excel abre acentos
         w = csv.DictWriter(f, COLUNAS, delimiter=";")
         w.writeheader()

@@ -43,3 +43,12 @@ def test_dimensao_com_x_maiusculo_e_capacidade_antiga():
 
 def test_sem_cotas_nao_inventa_palete():
     assert interpretar([Texto("50-99-1", H, 16)]).palete is None
+
+
+def test_completo_exige_item_e_cotas():
+    from desenho_paletes.leitura.inventario import esta_completo
+
+    base = {"esp": "2", "larg": "100", "comp": "200", "palete_menor": "700", "cotas_h": "1 2"}
+    assert esta_completo(base)
+    assert not esta_completo({**base, "esp": ""})
+    assert not esta_completo({**base, "cotas_h": ""})
