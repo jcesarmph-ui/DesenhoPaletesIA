@@ -1,5 +1,6 @@
 # Desenhos, normas e qualquer dado da empresa — nunca vão para o GitHub (só ficam neste PC)
-dados/
+# (só a pasta da raiz: o código em src/desenho_paletes/dados/ vai para o Git)
+/dados/
 
 # Segurança extra: nenhum arquivo de CAD, planilha ou imagem solta entra no Git...
 *.dwg
