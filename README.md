@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/área-logística_e_embalagem-blue?style=flat-square" alt="Área"/>
   <img src="https://img.shields.io/badge/tipo-rede_neural-purple?style=flat-square" alt="Tipo"/>
   <img src="https://img.shields.io/badge/custo-gratuito_e_local-success?style=flat-square" alt="Custo"/>
-  <img src="https://img.shields.io/badge/versão-0.0.1_fundação-orange?style=flat-square" alt="Versão"/>
+  <img src="https://img.shields.io/badge/versão-0.2.0_em_desenvolvimento-orange?style=flat-square" alt="Versão"/>
   <img src="https://img.shields.io/badge/idioma-pt--BR-green?style=flat-square" alt="Idioma"/>
 </p>
 
@@ -92,7 +92,7 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
 - [x] **Etapa 0** — Fundação (projeto, testes, decisões)
 - [x] **Etapa 1** — Ler os desenhos existentes: o leitor extrai carimbo, dimensão do item e cotas do palete e gera um inventário; só os desenhos completos entram no aprendizado
 - [x] **Etapa 2** — Manual vivo de regras: cada regra guarda o quê, o porquê, a origem, a versão e quem salvou; conflito de edição avisado e Lixeira com restauração
-- [ ] **Etapa 3** — Base de exemplos (reais + fictícios)
+- [ ] **Etapa 3** — Base de exemplos (reais + fictícios): leitor da lista de peças por OCR local já pronto; falta montar a base
 - [ ] **Etapa 4** — Rede neural que propõe o palete (medida de acerto treino × teste)
 - [ ] **Etapa 5** — Gerar o desenho para o CAD
 - [ ] **Etapa 6** — Conversa e aprendizado com o uso
