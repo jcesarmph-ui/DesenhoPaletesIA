@@ -7,8 +7,11 @@ Serve para duas coisas:
    GitHub, sem nenhum dado real da empresa (ADR 0002).
 
 Regras usadas (todas confirmadas pelo usuário; estão no Manual de regras):
-- palete do tamanho da chapa; com mais de uma pilha, as pilhas ficam **lado a lado** na largura
-  (pilha = cada monte de chapas em cima do mesmo palete);
+- palete do tamanho da chapa; com mais de uma pilha, as pilhas formam uma **grade** (pilha =
+  cada monte de chapas em cima do mesmo palete): 2 pilhas dobram a largura; 4 pilhas (2×2)
+  dobram largura e comprimento; item pequeno chega a 8 ou 16 pilhas. A grade escolhida é a
+  que deixa o palete **mais perto de quadrado** (carga uniforme, sem medida desproporcional);
+  no empate, mais pilhas na largura. Também dá para informar a grade (`grade=(larg, comp)`);
 - madeiras de cima (ao longo do comprimento C), pela largura L: L <= 1200 → 3;
   1200 < L < 1400 → 4; L >= 1400 → 5 — espalhadas por igual;
 - madeiras de baixo (atravessam a largura): C >= 2500 → 4, senão 3; a primeira e a última
@@ -46,12 +49,14 @@ class Pedido:
     pedido_kg: float
     paletes: int = 1
     pilhas: int = 1
+    grade: tuple[int, int] | None = None  # (pilhas na largura, pilhas no comprimento)
 
 
 @dataclass
 class Proposta:
     largura: float  # palete, mm
     comprimento: float
+    grade: tuple[int, int]  # (pilhas na largura, pilhas no comprimento)
     madeiras_cima: list[float]  # posição (borda esquerda) de cada madeira, a partir de 0
     madeiras_baixo: list[float]  # posição a partir da ponta
     peso_palete_kg: float
@@ -90,10 +95,27 @@ def peso_palete(comprimentos: list[float]) -> float:
     return AREA_UTIL_MADEIRA * sum(comprimentos) * DENSIDADE_MADEIRA
 
 
+def escolher_grade(larg: float, comp: float, pilhas: int) -> tuple[int, int]:
+    """Grade (na largura, no comprimento) que deixa o palete mais perto de quadrado.
+
+    2 pilhas de 300 × 1000 → (2, 1): 600 × 1000. 4 pilhas → (2, 2). Empate: mais na largura.
+    """
+    opcoes = [(a, pilhas // a) for a in range(1, pilhas + 1) if pilhas % a == 0]
+
+    def desproporcao(g: tuple[int, int]) -> tuple[float, int]:
+        lado1, lado2 = larg * g[0], comp * g[1]
+        return max(lado1, lado2) / min(lado1, lado2), -g[0]
+
+    return min(opcoes, key=desproporcao)
+
+
 def propor_palete(p: Pedido) -> Proposta:
     if min(p.esp, p.larg, p.comp, p.pedido_kg) <= 0 or p.paletes < 1 or p.pilhas < 1:
         raise ValueError("Medidas, pedido, paletes e pilhas precisam ser maiores que zero.")
-    largura, comprimento = p.larg * p.pilhas, p.comp
+    grade = p.grade or escolher_grade(p.larg, p.comp, p.pilhas)
+    if grade[0] * grade[1] != p.pilhas:
+        raise ValueError(f"A grade {grade[0]}×{grade[1]} não dá {p.pilhas} pilhas.")
+    largura, comprimento = p.larg * grade[0], p.comp * grade[1]
     cima = _espalhar(0, largura, qtd_madeiras_cima(largura))
     ponta = distancia_corrente(comprimento)
     baixo = _espalhar(ponta, comprimento - ponta, qtd_madeiras_baixo(comprimento))
@@ -108,8 +130,8 @@ def propor_palete(p: Pedido) -> Proposta:
     if altura > ALTURA_MAXIMA:
         avisos.append(f"Altura {altura:.0f} mm passa do máximo de {ALTURA_MAXIMA:.0f} mm: "
                       "dividir em mais paletes.")
-    return Proposta(round(largura, 1), round(comprimento, 1), cima, baixo, round(peso, 1),
-                    round(carga + peso, 1), chapas, round(altura, 1), avisos)
+    return Proposta(round(largura, 1), round(comprimento, 1), grade, cima, baixo,
+                    round(peso, 1), round(carga + peso, 1), chapas, round(altura, 1), avisos)
 
 
 def linha_base(p: Pedido, proposta: Proposta | None = None) -> dict:
@@ -137,16 +159,19 @@ def gerar_ficticios(quantidade: int, semente: int = 0) -> list[dict]:
     sorteio = random.Random(semente)
     linhas = []
     for i in range(quantidade):
+        larg = float(sorteio.randrange(100, 1500, 10))
+        comp = float(sorteio.randrange(200, 3000, 10))
+        # item pequeno (os dois lados até 600) pode ter 4, 8 ou 16 pilhas; o resto, 1 ou 2
+        pequeno = max(larg, comp) <= 600
         p = Pedido(
             esp=sorteio.choice([0.5, 0.6, 0.75, 0.9, 1.0, 1.2, 1.5, 2.0, 2.65, 3.0]),
-            larg=float(sorteio.randrange(200, 1500, 10)),
-            comp=float(sorteio.randrange(500, 3000, 10)),
+            larg=larg, comp=comp,
             pedido_kg=float(sorteio.randrange(300, 2600, 50)),
-            pilhas=sorteio.choice([1, 1, 1, 2]),
+            pilhas=sorteio.choice([1, 2, 4, 8, 16] if pequeno else [1, 1, 1, 2]),
         )
         pr = propor_palete(p)
         while pr.avisos and p.paletes < 20:  # passou da altura: divide em mais paletes
-            p = Pedido(p.esp, p.larg, p.comp, p.pedido_kg, p.paletes + 1, p.pilhas)
+            p = Pedido(p.esp, p.larg, p.comp, p.pedido_kg, p.paletes + 1, p.pilhas, pr.grade)
             pr = propor_palete(p)
         linha = linha_base(p, pr)
         linha["arquivo"] = f"ficticio-{i + 1:04d}"

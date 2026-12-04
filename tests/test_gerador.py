@@ -59,3 +59,19 @@ def test_ficticios_repetem_com_a_mesma_semente_e_respeitam_a_altura():
         p = Pedido(linha["esp"], linha["larg"], linha["comp"], linha["pedido_kg"])
         assert linha["pasta"] == "FICTICIO" and linha["tem_reforco"] == 0
         assert propor_palete(p).largura >= linha["larg"]
+
+
+def test_grade_das_pilhas():
+    from desenho_paletes.base.gerador import escolher_grade
+
+    assert escolher_grade(300, 1000, 2) == (2, 1)  # 2 pilhas: dobra a largura
+    assert escolher_grade(400, 400, 4) == (2, 2)  # 4 pilhas: dobra largura e comprimento
+    assert escolher_grade(200, 400, 8) == (4, 2)  # 800 × 800
+    assert escolher_grade(300, 300, 16) == (4, 4)
+    assert escolher_grade(500, 500, 2) == (2, 1)  # empate: mais na largura
+    pr = propor_palete(Pedido(esp=1.0, larg=400, comp=400, pedido_kg=500, pilhas=4))
+    assert (pr.largura, pr.comprimento, pr.grade) == (800, 800, (2, 2))
+    pr = propor_palete(Pedido(1.0, 400, 400, 500, pilhas=4, grade=(4, 1)))
+    assert (pr.largura, pr.comprimento) == (1600, 400)
+    with pytest.raises(ValueError):
+        propor_palete(Pedido(1.0, 400, 400, 500, pilhas=4, grade=(3, 1)))
