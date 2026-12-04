@@ -59,3 +59,22 @@ def test_salvar_dxf_mostra_ok_e_erro(painel, tmp_path):
     assert painel.resultado_dxf.text().startswith("✔")
     assert not painel.salvar_dxf(tmp_path)  # uma pasta não é arquivo: não salva
     assert painel.resultado_dxf.text().startswith("✖")
+
+
+def test_gerar_desenho_pdf(painel, tmp_path):
+    import pymupdf
+
+    for k, v in dict(esp="1,90", larg="1200", comp="2242", pedido_kg="1000").items():
+        painel.campos[k].setText(v)
+    painel.calcular()
+    assert painel.gerar_desenho(tmp_path) is None  # sem nº do desenho e sem aprovador
+    assert painel.resultado_pdf.objectName() == "erro"
+    assert "Nº do desenho" in painel.resultado_pdf.text()
+    painel.campos_carimbo["numero"].setText("50-99-0001")
+    painel.campos_carimbo["aprovador"].setText("Fulano")
+    destino = painel.gerar_desenho(tmp_path)
+    assert destino == tmp_path / "50-99-0001.pdf" and painel.resultado_pdf.objectName() == "ok"
+    texto = pymupdf.open(destino)[0].get_text()
+    for esperado in ("50-99-0001", "Fulano", "3 PEÇAS COM 2242mm", "1,90 x 1200 x 2242",
+                     "Madeira - Pinus 65 x 65 com cava", "Embalagem:"):
+        assert esperado in texto

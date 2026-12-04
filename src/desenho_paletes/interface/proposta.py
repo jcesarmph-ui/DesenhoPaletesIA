@@ -117,6 +117,7 @@ class PainelProposta(QWidget):
     def __init__(self, tema: str, pasta_dados: Path | None = None, modelo=None):
         super().__init__()
         self._modelo = modelo
+        self._pasta_dados = pasta_dados
         if modelo is None and pasta_dados and (pasta_dados / "modelo_palete.joblib").exists():
             try:
                 from desenho_paletes.rede.modelo import carregar
@@ -199,6 +200,34 @@ class PainelProposta(QWidget):
         self.aviso.hide()
         lado.addWidget(self.aviso)
         lado.addStretch(1)
+        # carimbo do desenho: quem aprova é quem libera o desenho para a marcenaria
+        carimbo = QGridLayout()
+        carimbo.setVerticalSpacing(4)
+        self.campos_carimbo: dict[str, QLineEdit] = {}
+        for i, (chave, rotulo, dica) in enumerate((
+            ("numero", "Nº do desenho", "ex.: 50-99-1124"),
+            ("produto", "Nº do produto", "ex.: 99-1124 (BLK000087)"),
+            ("aprovador", "Aprovado por", "nome de quem aprovou a proposta"),
+        )):
+            r = QLabel(rotulo.upper())
+            r.setObjectName("rotulo")
+            campo = QLineEdit()
+            campo.setPlaceholderText(dica)
+            carimbo.addWidget(r, i, 0)
+            carimbo.addWidget(campo, i, 1)
+            self.campos_carimbo[chave] = campo
+        lado.addLayout(carimbo)
+        linha_pdf = QHBoxLayout()
+        self.botao_pdf = QPushButton("GERAR DESENHO")
+        self.botao_pdf.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_pdf.setEnabled(False)  # só depois de ter proposta
+        self.botao_pdf.clicked.connect(lambda: self.gerar_desenho())
+        linha_pdf.addWidget(self.botao_pdf)
+        self.resultado_pdf = QLabel()
+        self.resultado_pdf.setWordWrap(True)
+        self.resultado_pdf.hide()
+        linha_pdf.addWidget(self.resultado_pdf, 1)
+        lado.addLayout(linha_pdf)
         linha_salvar = QHBoxLayout()
         self.botao_dxf = QPushButton("Salvar DXF para o ZWCAD")
         self.botao_dxf.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -272,6 +301,8 @@ class PainelProposta(QWidget):
         self.desenho.mostrar(pr)
         self.botao_dxf.setEnabled(True)
         self.resultado_dxf.hide()
+        self.botao_pdf.setEnabled(True)
+        self.resultado_pdf.hide()
 
     # ---------- DXF ----------
     def _pasta_desenhos(self) -> Path:
@@ -303,7 +334,46 @@ class PainelProposta(QWidget):
             self.resultado_dxf.setText(f"✔ Salvo: {caminho.name}")
             self.resultado_dxf.setToolTip(str(caminho))
             ok = True
-        self.resultado_dxf.style().unpolish(self.resultado_dxf)
-        self.resultado_dxf.style().polish(self.resultado_dxf)
-        self.resultado_dxf.show()
+        _mostrar_resultado(self.resultado_dxf)
         return ok
+
+    # ---------- PDF (GERAR DESENHO) ----------
+    def gerar_desenho(self, pasta: Path | None = None) -> Path | None:
+        """Gera o PDF igual aos desenhos da empresa na pasta de desenhos, com ✔ / ✖ ao lado."""
+        import getpass
+
+        from desenho_paletes.desenho.gerar_pdf import Carimbo, gerar_pdf
+
+        if not self.proposta:
+            return None
+        dados = {k: c.text().strip() for k, c in self.campos_carimbo.items()}
+        faltando = [n for k, n in (("numero", "Nº do desenho"), ("aprovador", "Aprovado por"))
+                    if not dados[k]]
+        destino = None
+        if faltando:
+            self.resultado_pdf.setObjectName("erro")
+            self.resultado_pdf.setText("✖ Falta preencher: " + ", ".join(faltando))
+        else:
+            try:
+                cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
+                             desenhista=getpass.getuser(), aprovador=dados["aprovador"])
+                logo = (self._pasta_dados or Path.cwd()) / "logo_mg_escuro.png"
+                destino = gerar_pdf(self.proposta,
+                                    (pasta or self._pasta_desenhos()) / f"{dados['numero']}.pdf",
+                                    cb, logo)
+            except Exception as erro:  # pasta sem permissão, PDF aberto no leitor…
+                self.resultado_pdf.setObjectName("erro")
+                self.resultado_pdf.setText(f"✖ Não gerou: {erro}")
+                destino = None
+            else:
+                self.resultado_pdf.setObjectName("ok")
+                self.resultado_pdf.setText(f"✔ Desenho gerado: {destino.name}")
+                self.resultado_pdf.setToolTip(str(destino))
+        _mostrar_resultado(self.resultado_pdf)
+        return destino
+
+
+def _mostrar_resultado(rotulo: QLabel) -> None:
+    rotulo.style().unpolish(rotulo)
+    rotulo.style().polish(rotulo)
+    rotulo.show()

@@ -1,0 +1,370 @@
+"""Gera o desenho da proposta em PDF, igual aos desenhos da empresa (botão GERAR DESENHO).
+
+Folha A3 deitada, com moldura (modelo: os desenhos reais lidos na Etapa 1):
+- **vista de cima** em escala, com cotas encadeadas (posição de cada madeira de cima) e, na
+  vertical, comprimento, distância da corrente e vão entre as madeiras de baixo;
+- **vista lateral** (madeira de cima de lado, com as de baixo por baixo);
+- **isométrica** do palete com setas "N PEÇAS COM X mm"; **todo reforço hachurado**;
+- texto da **embalagem** (pilhas, chapas, altura, peso máximo);
+- **tabela de revisões** e **carimbo** (material, tolerância, A3, desenhista, aprovador, data,
+  denominação, número do desenho, produto, peso calculado, logo da MG).
+
+Feito com o PyMuPDF (o mesmo que lê os PDFs): o desenho é vetor, como o plotado do ZWCAD.
+Nada aqui conhece a tela.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+import pymupdf
+
+from desenho_paletes.servicos.proposta import Peca, PropostaCompleta
+
+A3 = pymupdf.paper_rect("a3-l")  # 1190,6 × 841,9 pt
+MADEIRA = 65.0
+PRETO = (0, 0, 0)
+BRANCO = (1, 1, 1)
+FONTE, ITALICO = "helv", "heit"
+COS30, SEN30 = math.cos(math.radians(30)), 0.5
+
+
+def _mm(v: float) -> str:
+    v = round(v, 1)
+    return (str(int(v)) if v == int(v) else f"{v:.1f}").replace(".", ",")
+
+
+def _br(v: float, casas: int = 2) -> str:
+    return f"{v:.{casas}f}".replace(".", ",")
+
+
+@dataclass
+class Carimbo:
+    """O que vai no carimbo e na tabela de revisões."""
+
+    numero: str = "50-XX-NNNN"
+    produto: str = ""
+    desenhista: str = ""
+    aprovador: str = ""
+    data: date | None = None
+    revisao: str = "A"
+    descricao_revisao: str = "Emissão inicial"
+    material: str = "Madeira - Pinus 65 x 65 com cava"
+
+
+# ---------------------------------------------------------------- ajudantes de desenho
+def _texto(pg, x, y, texto, tam=9.0, fonte=FONTE, alinhar="esq", girar=0):
+    """Texto com a linha de base em (x, y); alinhar: esq, centro, dir."""
+    largura = pymupdf.get_text_length(texto, fontname=fonte, fontsize=tam)
+    desloc = {"esq": 0, "centro": largura / 2, "dir": largura}[alinhar]
+    if girar == 90:  # de baixo para cima (cota vertical)
+        pg.insert_text((x, y + desloc), texto, fontname=fonte, fontsize=tam, rotate=90)
+    else:
+        pg.insert_text((x - desloc, y), texto, fontname=fonte, fontsize=tam)
+
+
+def _seta(pg, ponta, de, tam=5.0):
+    ang = math.atan2(ponta[1] - de[1], ponta[0] - de[0])
+    a = (ponta[0] - tam * math.cos(ang - 0.3), ponta[1] - tam * math.sin(ang - 0.3))
+    b = (ponta[0] - tam * math.cos(ang + 0.3), ponta[1] - tam * math.sin(ang + 0.3))
+    pg.draw_polyline([ponta, a, b, ponta], color=PRETO, fill=PRETO, width=0.3)
+
+
+def _cota_h(pg, x0, x1, y_ref, y_linha, valor):
+    for x in (x0, x1):
+        pg.draw_line((x, y_ref - 2), (x, y_linha - 3), color=PRETO, width=0.3)
+    pg.draw_line((x0, y_linha), (x1, y_linha), color=PRETO, width=0.3)
+    _seta(pg, (x0, y_linha), (x1, y_linha))
+    _seta(pg, (x1, y_linha), (x0, y_linha))
+    _texto(pg, (x0 + x1) / 2, y_linha - 2.5, _mm(valor), 9, alinhar="centro")
+
+
+def _cota_v(pg, y0, y1, x_ref, x_linha, valor):
+    for y in (y0, y1):
+        pg.draw_line((x_ref - 2, y), (x_linha - 3, y), color=PRETO, width=0.3)
+    pg.draw_line((x_linha, y0), (x_linha, y1), color=PRETO, width=0.3)
+    _seta(pg, (x_linha, y0), (x_linha, y1))
+    _seta(pg, (x_linha, y1), (x_linha, y0))
+    _texto(pg, x_linha - 2.5, (y0 + y1) / 2, _mm(valor), 9, alinhar="centro", girar=90)
+
+
+def _hachura(pg, r: pymupdf.Rect, passo=3.0):
+    """Linhas a 45° dentro do retângulo (como a ANSI31 do ZWCAD)."""
+    # retas x + y = k (de baixo-esquerda para cima-direita), recortadas no retângulo
+    k = r.x0 + r.y0 + passo
+    while k < r.x1 + r.y1:
+        xa, xb = max(r.x0, k - r.y1), min(r.x1, k - r.y0)
+        if xb > xa:
+            pg.draw_line((xa, k - xa), (xb, k - xb), color=PRETO, width=0.25)
+        k += passo
+
+
+# ---------------------------------------------------------------- vistas
+def _vista_de_cima(pg, pr: PropostaCompleta, area: pymupdf.Rect) -> float:
+    cima = sorted((p for p in pr.pecas if p.tipo == "cima"), key=lambda p: p.x)
+    baixo = sorted((p for p in pr.pecas if p.tipo == "baixo"), key=lambda p: p.y)
+    reforcos = [p for p in pr.pecas if p.tipo == "reforco"]
+    n_cotas_h = max(len(cima) - 1, 1)
+    topo = area.y0 + 16 * n_cotas_h + 10
+    esc = min((area.width - 90) / pr.largura, (area.y1 - topo) / pr.comprimento)
+    x0 = area.x0 + 85
+
+    def ret(p: Peca) -> pymupdf.Rect:
+        return pymupdf.Rect(x0 + p.x * esc, topo + p.y * esc,
+                            x0 + (p.x + p.largura) * esc, topo + (p.y + p.comprimento) * esc)
+
+    for p in cima:
+        pg.draw_rect(ret(p), color=PRETO, width=0.6)
+    vaos = [(cima[i].x + MADEIRA, cima[i + 1].x) for i in range(len(cima) - 1)
+            if cima[i + 1].x - cima[i].x - MADEIRA > 1]
+    for p in baixo:  # madeira de baixo aparece só entre as de cima
+        r = ret(p)
+        for v0, v1 in vaos:
+            for y in (r.y0, r.y1):
+                pg.draw_line((x0 + v0 * esc, y), (x0 + v1 * esc, y), color=PRETO, width=0.6)
+    for p in reforcos:
+        r = ret(p)
+        pg.draw_rect(r, color=PRETO, width=0.6)
+        _hachura(pg, r)
+
+    # cotas: da borda esquerda até a borda direita de cada madeira de cima (a maior em cima)
+    for i, p in enumerate(reversed(cima[1:])):
+        _cota_h(pg, x0, x0 + (p.x + MADEIRA) * esc, topo, area.y0 + 10 + 16 * i,
+                p.x + MADEIRA)
+    base = topo + pr.comprimento * esc
+    _cota_v(pg, topo, base, x0, x0 - 60, pr.comprimento)
+    if baixo:
+        primeira = baixo[0].y
+        _cota_v(pg, topo, topo + primeira * esc, x0, x0 - 20, primeira)
+        if len(baixo) > 1:
+            _cota_v(pg, topo + primeira * esc, topo + baixo[-1].y * esc, x0, x0 - 40,
+                    baixo[-1].y - primeira)
+    return esc
+
+
+def _vista_lateral(pg, pr: PropostaCompleta, x: float, topo: float, esc: float):
+    """Madeira de cima vista de lado, com as de baixo (65×65) encostadas por baixo."""
+    m = MADEIRA * esc
+    pg.draw_rect(pymupdf.Rect(x, topo, x + m, topo + pr.comprimento * esc), color=PRETO,
+                 width=0.6)
+    for p in (q for q in pr.pecas if q.tipo == "baixo"):
+        y = topo + p.y * esc
+        pg.draw_rect(pymupdf.Rect(x + m, y, x + 2 * m, y + m), color=PRETO, width=0.6)
+
+
+@dataclass
+class _Caixa:
+    x0: float
+    y0: float
+    z0: float
+    x1: float
+    y1: float
+    z1: float
+    tipo: str
+
+
+def _caixas(pr: PropostaCompleta) -> list[_Caixa]:
+    caixas = []
+    for p in pr.pecas:
+        z0 = 0.0 if p.tipo == "baixo" else MADEIRA
+        caixas.append(_Caixa(p.x, p.y, z0, p.x + p.largura, p.y + p.comprimento, z0 + MADEIRA,
+                             p.tipo))
+    # ordem do pintor: camada de baixo primeiro; na mesma camada, quem está atrás primeiro
+    def atras(o: _Caixa, c: _Caixa) -> bool:  # o fica atrás de c (pinta antes)
+        return o.x1 <= c.x0 + 0.01 or o.y1 <= c.y0 + 0.01
+
+    ordem: list[_Caixa] = []
+    for camada in (0.0, MADEIRA):
+        resto = [c for c in caixas if c.z0 == camada]
+        while resto:
+            c = next((c for c in resto if not any(o is not c and atras(o, c) for o in resto)),
+                     resto[0])
+            ordem.append(c)
+            resto.remove(c)
+    return ordem
+
+
+def _isometrica(pg, pr: PropostaCompleta, area: pymupdf.Rect):
+    caixas = _caixas(pr)
+
+    def proj(x, y, z):
+        return (x - y) * COS30, (x + y) * SEN30 - z
+
+    cantos = [proj(x, y, z) for c in caixas for x in (c.x0, c.x1) for y in (c.y0, c.y1)
+              for z in (c.z0, c.z1)]
+    xs, ys = [u for u, _ in cantos], [v for _, v in cantos]
+    esc = min(area.width / (max(xs) - min(xs)), area.height / (max(ys) - min(ys)))
+    ox = area.x0 - min(xs) * esc
+    oy = area.y0 - min(ys) * esc
+
+    def pt(x, y, z):
+        u, v = proj(x, y, z)
+        return pymupdf.Point(ox + u * esc, oy + v * esc)
+
+    centro = {}
+    tops = sorted((c.x0, c.x1) for c in caixas if c.tipo == "cima")
+    vaos = [(a1, b0) for (_, a1), (b0, _) in zip(tops, tops[1:], strict=False) if b0 - a1 > 1]
+    x_vao = (vaos[-1][0] + vaos[-1][1]) / 2 if vaos else None
+    for c in caixas:
+        faces = [
+            [pt(c.x0, c.y0, c.z1), pt(c.x1, c.y0, c.z1), pt(c.x1, c.y1, c.z1),
+             pt(c.x0, c.y1, c.z1)],  # cima
+            [pt(c.x0, c.y1, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+             pt(c.x0, c.y1, c.z1)],  # frente (y maior)
+            [pt(c.x1, c.y0, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+             pt(c.x1, c.y0, c.z1)],  # lado (x maior)
+        ]
+        for f in faces:
+            pg.draw_polyline(f + [f[0]], color=PRETO, fill=BRANCO, width=0.5)
+        if c.tipo == "reforco":  # hachura na face de cima
+            a, b, _, d = faces[0]
+            for t in (0.2, 0.4, 0.6, 0.8):
+                p1 = a + (b - a) * t
+                p2 = d + (b - a) * min(t + 0.25, 1)
+                pg.draw_line(p1, p2, color=PRETO, width=0.3)
+        # ponto da seta: a peça de cada tipo mais à direita na folha (mais perto dos textos);
+        # a madeira de baixo é apontada no último vão (só ali ela aparece)
+        alvo = (pt(x_vao if x_vao is not None else c.x1, (c.y0 + c.y1) / 2, c.z1)
+                if c.tipo == "baixo"
+                else pt((c.x0 + c.x1) / 2, c.y0 + min(c.y1 - c.y0, 400) / 2, c.z1))
+        if c.tipo not in centro or alvo.x > centro[c.tipo].x:
+            centro[c.tipo] = alvo
+    return centro
+
+
+def _setas_das_pecas(pg, pr: PropostaCompleta, centro: dict, x_texto: float, y0: float,
+                     passo: float):
+    nomes = {"cima": "cima", "baixo": "baixo", "reforco": "reforco"}
+    for i, (q, c, t) in enumerate(pr.lista):
+        y = y0 + i * passo
+        texto = f"{q} PEÇA{'S' if q > 1 else ''} COM {_mm(c)}mm"
+        if t == "reforco":
+            texto += " (REFORÇO)"
+        _texto(pg, x_texto, y, texto, 15, ITALICO)
+        alvo = centro.get(nomes[t])
+        if alvo is not None:
+            pg.draw_line((x_texto - 6, y - 5), (x_texto - 30, y - 5), color=PRETO, width=0.4)
+            pg.draw_line((x_texto - 30, y - 5), alvo, color=PRETO, width=0.4)
+            _seta(pg, (alvo.x, alvo.y), (x_texto - 30, y - 5), 7)
+
+
+def _embalagem(pg, pr: PropostaCompleta, x: float, y: float):
+    pilhas = pr.grade[0] * pr.grade[1]
+    altura_chapas = math.ceil(pr.chapas_por_pilha * pr.pedido.esp)
+    linhas = [
+        "Embalagem:",
+        f"  -  {pilhas} Pilha{'s' if pilhas > 1 else ''} de {pr.chapas_por_pilha} chapas. "
+        f"Altura: {altura_chapas}mm",
+        f"  -  Peso máximo da embalagem completa: {math.ceil(pr.peso_por_palete_kg)} kg",
+    ]
+    for i, linha in enumerate(linhas):
+        _texto(pg, x, y + i * 24, linha, 13, ITALICO)
+
+
+def _revisoes(pg, cb: Carimbo, quando: str, direita: float, topo: float):
+    larguras = (28, 150, 48, 45, 50)
+    x = direita - sum(larguras)
+    titulos = ("Rev.", "Descrição", "Data", "Des.", "Aprov.")
+    valores = (cb.revisao, cb.descricao_revisao, quando, cb.desenhista, cb.aprovador)
+    for linha, textos, fonte, tam in ((0, titulos, FONTE, 9), (1, valores, ITALICO, 7.5)):
+        cx = x
+        for w, t in zip(larguras, textos, strict=True):
+            r = pymupdf.Rect(cx, topo + linha * 16, cx + w, topo + (linha + 1) * 16)
+            pg.draw_rect(r, color=PRETO, width=0.6)
+            _texto(pg, r.x0 + w / 2, r.y1 - 4.5, t, tam, fonte, "centro")
+            cx += w
+
+
+def _carimbo(pg, pr: PropostaCompleta, cb: Carimbo, quando: str, r: pymupdf.Rect,
+             logo: Path | None):
+    """Carimbo no canto de baixo à direita, no formato dos desenhos da empresa."""
+    pg.draw_rect(r, color=PRETO, width=1)
+    h = r.height / 5  # 5 faixas
+    col = (r.x0 + 85, r.x0 + 150, r.x1 - 190, r.x1 - 45)
+
+    def caixa(x0, y0, x1, y1, titulo, valor="", tam=10, centro=True):
+        pg.draw_rect(pymupdf.Rect(x0, y0, x1, y1), color=PRETO, width=0.6)
+        _texto(pg, x0 + 2, y0 + 8, titulo, 6.5)
+        if valor:
+            if centro:
+                _texto(pg, (x0 + x1) / 2, y1 - 5, valor, tam, alinhar="centro")
+            else:
+                _texto(pg, x0 + 4, y1 - 5, valor, tam)
+
+    y = [r.y0 + i * h for i in range(6)]
+    caixa(r.x0, y[0], col[2], y[1], "Material:", cb.material)
+    caixa(col[2], y[0], col[3], y[1], "Tolerancia geral: ±30", "")
+    _texto(pg, col[2] + 2, y[1] - 4, "Tolerancia angular: -", 6.5)
+    caixa(col[3], y[0], r.x1, y[1], "", "A3", 14)
+    caixa(r.x0, y[1], col[0], y[2], "Aprov.:", cb.aprovador, centro=False)
+    caixa(r.x0, y[2], col[0], y[3], "Des.:", cb.desenhista, centro=False)
+    caixa(col[0], y[1], col[1], y[3], "Escala:", "S/esc.", 11)
+    caixa(col[1], y[1], r.x1, y[3], "")
+    if logo and Path(logo).exists():
+        pg.insert_image(pymupdf.Rect(col[1] + 40, y[1] + 6, r.x1 - 40, y[3] - 6),
+                        filename=str(logo), keep_proportion=True)
+    caixa(r.x0, y[3], col[0], y[4], "Data:", quando, centro=False)
+    esp, larg, comp = pr.pedido.esp, pr.pedido.larg, pr.pedido.comp
+    denom = pymupdf.Rect(col[0], y[3], col[2] + 40, y[4])
+    caixa(*denom, "Denom.  Prod.:")
+    _texto(pg, denom.x0 + denom.width / 2, y[3] + 19, "Palete de madeira para chapa", 9,
+           alinhar="centro")
+    _texto(pg, denom.x0 + denom.width / 2, y[4] - 3,
+           f"{_br(esp)} x {_mm(larg)} x {_mm(comp)}", 9, alinhar="centro")
+    caixa(col[2] + 40, y[3], r.x1, y[4], "N/No.", cb.numero, 17)
+    caixa(r.x0, y[4], col[0], y[5], "")
+    _diedro(pg, pymupdf.Rect(r.x0, y[4], col[0], y[5]))
+    caixa(col[0], y[4], r.x1 - 60, y[5], "No Produto:", cb.produto, 10)
+    caixa(r.x1 - 60, y[4], r.x1, y[5], "Peso calc. (kg)", _mm(round(pr.peso_palete_kg)), 10)
+
+
+def _diedro(pg, r: pymupdf.Rect):
+    """Símbolo do 1º diedro (tronco de cone + círculos), como no carimbo real."""
+    cx, cy = r.x0 + r.width * 0.32, r.y0 + r.height / 2
+    pg.draw_polyline([(cx - 14, cy - 4), (cx + 6, cy - 8), (cx + 6, cy + 8), (cx - 14, cy + 4),
+                      (cx - 14, cy - 4)], color=PRETO, width=0.5)
+    c2 = (r.x0 + r.width * 0.7, cy)
+    pg.draw_circle(c2, 8, color=PRETO, width=0.5)
+    pg.draw_circle(c2, 4, color=PRETO, width=0.5)
+    pg.draw_line((c2[0] - 11, cy), (c2[0] + 11, cy), color=PRETO, width=0.3)
+    pg.draw_line((c2[0], cy - 11), (c2[0], cy + 11), color=PRETO, width=0.3)
+
+
+# ---------------------------------------------------------------- folha
+def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None = None,
+              logo: Path | None = None) -> Path:
+    cb = carimbo or Carimbo()
+    quando = (cb.data or date.today()).strftime("%d/%m/%y")
+    doc = pymupdf.open()
+    pg = doc.new_page(width=A3.width, height=A3.height)
+    moldura = pymupdf.Rect(57, 14, A3.width - 14, A3.height - 14)
+    pg.draw_rect(moldura, color=PRETO, width=1.2)
+
+    # vista de cima (alto à esquerda) e lateral ao lado
+    area_cima = pymupdf.Rect(moldura.x0 + 50, moldura.y0 + 20, moldura.x0 + 500,
+                             moldura.y0 + 470)
+    esc = _vista_de_cima(pg, proposta, area_cima)
+    n_cotas = max(len([p for p in proposta.pecas if p.tipo == "cima"]) - 1, 1)
+    topo = area_cima.y0 + 16 * n_cotas + 10
+    x_lateral = area_cima.x0 + 85 + proposta.largura * esc + 60
+    _vista_lateral(pg, proposta, x_lateral, topo, esc)
+
+    # isométrica com as setas das peças (embaixo à esquerda)
+    area_iso = pymupdf.Rect(moldura.x0 + 60, moldura.y0 + 505, moldura.x0 + 420,
+                            moldura.y1 - 25)
+    centro = _isometrica(pg, proposta, area_iso)
+    _setas_das_pecas(pg, proposta, centro, area_iso.x1 + 70, area_iso.y0 + 20, 42)
+
+    _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 420)
+    _revisoes(pg, cb, quando, moldura.x1, moldura.y0)
+    _carimbo(pg, proposta, cb, quando,
+             pymupdf.Rect(moldura.x1 - 470, moldura.y1 - 170, moldura.x1, moldura.y1), logo)
+
+    destino = Path(destino)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(destino)
+    doc.close()
+    return destino
