@@ -17,6 +17,7 @@ from desenho_paletes.base.gerador import (
     espalhar,
     peso_palete,
     propor_palete,
+    qtd_madeiras_cima,
 )
 
 
@@ -63,10 +64,14 @@ def _reforcos_da_fileira(xs_cima: list[float], y: float, padrao: str) -> list[Pe
             if meio:
                 pecas.append(Peca(v0, y, v1 - v0, LARGURA_MADEIRA, "reforco"))
             continue
-        if por_ponta == 2:
+        if not por_ponta:
+            continue
+        if tamanho * por_ponta >= v1 - v0:  # toco não cabe no vão: um reforço no vão inteiro
+            pecas.append(Peca(v0, y, v1 - v0, LARGURA_MADEIRA, "reforco"))
+        elif por_ponta == 2:
             pecas += [Peca(v0, y, tamanho, LARGURA_MADEIRA, "reforco"),
                       Peca(v1 - tamanho, y, tamanho, LARGURA_MADEIRA, "reforco")]
-        elif por_ponta == 1:  # encostado na madeira de dentro (mais perto do meio)
+        else:  # 1 toco: encostado na madeira de dentro (mais perto do meio)
             x = v1 - tamanho if ponta_esq else v0
             pecas.append(Peca(x, y, tamanho, LARGURA_MADEIRA, "reforco"))
     return pecas
@@ -84,13 +89,24 @@ def propor(pedido: Pedido, modelo=None) -> PropostaCompleta:
         chance, padrao, origem = r["chance_reforco"], r["padrao_reforco"], "regras + rede"
     # madeiras de cima correm no lado maior; o palete é desenhado com o maior na vertical
     lado_menor, lado_maior = sorted((largura, comprimento))
-    xs = espalhar(0, lado_menor, max(n_cima, 2))
+    # mais de uma pilha no lado menor: cada pilha é um palete ao lado do outro, com madeira
+    # de cima nas duas bordas (duas madeiras juntas entre pilhas) — regra do usuário
+    colunas, larg_pilha = ((base.grade[0], pedido.larg) if largura <= comprimento
+                           else (base.grade[1], pedido.comp))
+    if colunas > 1:
+        por_pilha = qtd_madeiras_cima(larg_pilha)
+        grupos = [espalhar(c * larg_pilha, (c + 1) * larg_pilha, por_pilha)
+                  for c in range(colunas)]
+    else:
+        grupos = [espalhar(0, lado_menor, max(n_cima, 2))]
+    xs = [x for g in grupos for x in g]
     ponta = distancia_corrente(lado_maior)
     ys = espalhar(ponta, lado_maior - ponta, max(n_baixo, 2))
     pecas = [Peca(x, 0, LARGURA_MADEIRA, lado_maior, "cima") for x in xs]
     pecas += [Peca(0, y, lado_menor, LARGURA_MADEIRA, "baixo") for y in ys]
     for y in ys:
-        pecas += _reforcos_da_fileira(xs, y, padrao)
+        for g in grupos:  # o reforço vale para cada pilha (vãos entre as madeiras dela)
+            pecas += _reforcos_da_fileira(g, y, padrao)
 
     lista: dict[tuple[float, str], int] = {}
     for p in pecas:

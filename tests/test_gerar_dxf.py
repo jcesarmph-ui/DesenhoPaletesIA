@@ -44,3 +44,10 @@ def test_texto_das_cotas_em_mm(tmp_path):
         bloco = doc.blocks.get(cota.dxf.geometry)
         textos |= {e.plain_text() for e in bloco if e.dxftype() == "MTEXT"}
     assert {"1000", "2000", "350"} <= textos  # nada de "100000" (cota multiplicada)
+
+
+def test_dxf_com_quatro_pilhas(tmp_path):
+    proposta = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
+    (d,) = ler_dxf(gerar_dxf(proposta, tmp_path / "p.dxf", codigo="99-003"))
+    assert d.madeiras_cima == 6 and d.comp_madeira_cima == 1000
+    assert d.cotas_h[0] == 800

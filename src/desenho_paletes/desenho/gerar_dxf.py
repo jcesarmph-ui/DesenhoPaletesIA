@@ -62,7 +62,9 @@ def gerar_dxf(proposta: PropostaCompleta, destino: Path, codigo: str = "06-XXX")
     for pc in cima:
         _retangulo(msp, *_no_papel(pc, comp))
     # madeiras de baixo: só as bordas, entre as madeiras de cima (ficam por baixo delas)
-    vaos = [(cima[i].x + LARGURA_MADEIRA, cima[i + 1].x) for i in range(len(cima) - 1)]
+    # (duas madeiras juntas entre pilhas não deixam vão: nada a desenhar ali)
+    vaos = [(cima[i].x + LARGURA_MADEIRA, cima[i + 1].x) for i in range(len(cima) - 1)
+            if cima[i + 1].x - cima[i].x - LARGURA_MADEIRA > 1]
     for pc in baixo:
         _, y0, _, y1 = _no_papel(pc, comp)
         for v0, v1 in vaos:

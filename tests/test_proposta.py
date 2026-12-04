@@ -33,3 +33,16 @@ def test_com_rede_reforcos_no_lugar_certo():
     # toco da ponta esquerda encostado na 2ª madeira (x=311,7−150); da direita na 3ª (x=688,3)
     assert xs == [161.7, 376.7, 688.3]
     assert p.peso_palete_kg > 21.2
+
+
+def test_quatro_pilhas_tem_duas_madeiras_juntas_no_meio():
+    # a rede diria 2 madeiras de cima para o palete inteiro: com 2 colunas de pilhas vale a
+    # regra por pilha (3 em cada uma, borda com borda), senão as pilhas cairiam
+    p = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4), RedeFalsa())
+    xs = sorted(pc.x for pc in p.pecas if pc.tipo == "cima")
+    assert xs == [0, 167.5, 335, 400, 567.5, 735]
+    assert (6, 1000, "cima") in p.lista
+    # reforço de cada pilha fica dentro dela (nada no "vão" de 0 mm entre as madeiras juntas)
+    for pc in p.pecas:
+        if pc.tipo == "reforco":
+            assert pc.x + pc.largura <= 335 + 0.1 or pc.x >= 465 - 0.1

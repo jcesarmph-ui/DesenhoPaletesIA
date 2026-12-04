@@ -109,6 +109,17 @@ def escolher_grade(larg: float, comp: float, pilhas: int) -> tuple[int, int]:
     return min(opcoes, key=desproporcao)
 
 
+def madeiras_por_coluna(larg_pilha: float, colunas: int, por_pilha: int) -> list[float]:
+    """Madeiras de cima (verticais) de cada coluna de pilhas, como paletes lado a lado.
+
+    O material apoia nas madeiras de cima; cada pilha precisa de uma madeira em cada borda.
+    Entre duas colunas ficam duas madeiras juntas (regra do usuário, 2026-12-04):
+    2 colunas de 400 com 3 por pilha → [0, 167.5, 335, 400, 567.5, 735].
+    """
+    return [x for c in range(colunas)
+            for x in espalhar(c * larg_pilha, (c + 1) * larg_pilha, por_pilha)]
+
+
 def propor_palete(p: Pedido) -> Proposta:
     if min(p.esp, p.larg, p.comp, p.pedido_kg) <= 0 or p.paletes < 1 or p.pilhas < 1:
         raise ValueError("Medidas, pedido, paletes e pilhas precisam ser maiores que zero.")
@@ -116,7 +127,7 @@ def propor_palete(p: Pedido) -> Proposta:
     if grade[0] * grade[1] != p.pilhas:
         raise ValueError(f"A grade {grade[0]}×{grade[1]} não dá {p.pilhas} pilhas.")
     largura, comprimento = p.larg * grade[0], p.comp * grade[1]
-    cima = espalhar(0, largura, qtd_madeiras_cima(largura))
+    cima = madeiras_por_coluna(p.larg, grade[0], qtd_madeiras_cima(p.larg))
     ponta = distancia_corrente(comprimento)
     baixo = espalhar(ponta, comprimento - ponta, qtd_madeiras_baixo(comprimento))
     peso = peso_palete([comprimento] * len(cima) + [largura] * len(baixo))

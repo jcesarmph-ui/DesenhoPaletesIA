@@ -75,3 +75,11 @@ def test_grade_das_pilhas():
     assert (pr.largura, pr.comprimento) == (1600, 400)
     with pytest.raises(ValueError):
         propor_palete(Pedido(1.0, 400, 400, 500, pilhas=4, grade=(3, 1)))
+
+
+def test_mais_de_uma_pilha_cada_uma_com_suas_madeiras():
+    """Regra do usuário: pilhas lado a lado = paletes lado a lado; cada pilha apoia em
+    madeiras de cima nas duas bordas, com duas madeiras juntas entre as pilhas."""
+    pr = propor_palete(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
+    assert (pr.largura, pr.comprimento, pr.grade) == (800, 1000, (2, 2))
+    assert pr.madeiras_cima == [0, 167.5, 335, 400, 567.5, 735]

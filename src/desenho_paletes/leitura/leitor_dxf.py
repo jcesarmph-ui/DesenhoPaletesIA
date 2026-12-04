@@ -284,10 +284,18 @@ def _ajustar_pelas_cotas(d: DesenhoDXF, vertical: bool) -> None:
 
 def _pares(bordas: list[float]) -> list[float]:
     """Bordas de madeira (65 mm entre uma e outra) → posição da primeira borda de cada madeira."""
+    def a_65(j: int) -> bool:
+        return j + 1 < len(bordas) and abs(bordas[j + 1] - bordas[j] - LARGURA_MADEIRA) <= FOLGA
+
     madeiras, i = [], 0
     while i < len(bordas) - 1:
-        if abs(bordas[i + 1] - bordas[i] - LARGURA_MADEIRA) <= FOLGA:
+        if a_65(i):
             madeiras.append(bordas[i])
+            # duas madeiras encostadas (entre pilhas) dividem a linha do meio: 3 linhas a 65
+            if a_65(i + 1) and not a_65(i + 2):
+                madeiras.append(bordas[i + 1])
+                i += 3
+                continue
             i += 2
         else:
             i += 1
