@@ -362,7 +362,7 @@ def _embalagem(pg, pr: PropostaCompleta, x: float, y: float):
         f"  -  Peso máximo da embalagem completa: {math.ceil(pr.peso_por_palete_kg)} kg",
     ]
     for i, linha in enumerate(linhas):
-        _texto(pg, x, y + i * 24, linha, 13, ITALICO)
+        _texto(pg, x, y + i * 21, linha, 12, ITALICO)
 
 
 def _revisoes(pg, cb: Carimbo, quando: str, direita: float, topo: float):
@@ -507,8 +507,9 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     pg.draw_rect(moldura, color=PRETO, width=1.2)
 
     # vista de cima (alto à esquerda) e lateral ao lado
-    area_cima = pymupdf.Rect(moldura.x0 + 50, moldura.y0 + 20, moldura.x0 + 500,
-                             moldura.y0 + 470)
+    # folha cheia, sem sobras (pedido do usuário): vistas grandes e cada bloco no seu canto
+    area_cima = pymupdf.Rect(moldura.x0 + 30, moldura.y0 + 18, moldura.x0 + 470,
+                             moldura.y0 + 515)
     esc = _vista_de_cima(pg, proposta, area_cima)
     n_cotas = max(len([p for p in proposta.pecas if p.tipo == "cima"]) - 1, 1)
     topo = area_cima.y0 + 16 * n_cotas + 10
@@ -516,22 +517,25 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     _vista_lateral(pg, proposta, x_lateral, topo, esc)
 
     # isométrica com as setas das peças (embaixo à esquerda)
-    area_iso = pymupdf.Rect(moldura.x0 + 60, moldura.y0 + 505, moldura.x0 + 420,
-                            moldura.y1 - 25)
+    area_iso = pymupdf.Rect(moldura.x0 + 25, moldura.y0 + 540, moldura.x0 + 545,
+                            moldura.y1 - 15)
     pontos = _isometrica(pg, proposta, area_iso)
     # textos das peças: o último acaba acima do carimbo (lista maior começa mais alto)
-    passo, topo_carimbo = 42, moldura.y1 - 170
-    y_textos = min(area_iso.y0 + 20, topo_carimbo - 14 - passo * (len(proposta.lista) - 1))
-    _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 70, y_textos, passo)
+    passo, topo_carimbo = 34, moldura.y1 - 170
+    y_textos = min(area_iso.y0 + 30, topo_carimbo - 12 - passo * (len(proposta.lista) - 1))
+    _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 45, y_textos, passo)
 
     # palete fechado (alto à direita) e o texto da embalagem embaixo dele
     if carga:  # começa abaixo do canto da tabela de revisões (servicos/revisao.CANTO)
+        # e à direita da vista lateral (os textos não podem cair em cima dela)
+        fim_lateral = x_lateral + ALTURA_PALETE * esc + 12
+        x_textos = max(moldura.x0 + 495, fim_lateral)
         _vista_embalada(pg, proposta, carga,
-                        pymupdf.Rect(moldura.x0 + 760, moldura.y0 + 135, moldura.x1 - 60,
-                                     moldura.y0 + 335),
-                        pymupdf.Rect(moldura.x0 + 690, moldura.y0 + 128, moldura.x1 - 6,
-                                     moldura.y0 + 350))
-    _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 378)
+                        pymupdf.Rect(max(moldura.x0 + 560, x_textos + 60), moldura.y0 + 140,
+                                     moldura.x1 - 40, moldura.y0 + 445),
+                        pymupdf.Rect(x_textos, moldura.y0 + 128, moldura.x1 - 6,
+                                     moldura.y0 + 460))
+    _embalagem(pg, proposta, moldura.x1 - 300, moldura.y0 + 480)
     _revisoes(pg, cb, quando, moldura.x1, moldura.y0)
     _carimbo(pg, proposta, cb, quando,
              pymupdf.Rect(moldura.x1 - 470, moldura.y1 - 170, moldura.x1, moldura.y1), logo)
