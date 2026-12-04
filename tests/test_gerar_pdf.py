@@ -85,12 +85,27 @@ def test_pdf_tem_filme_plastico(tmp_path):
 
 
 def test_pdf_tem_o_palete_embalado(tmp_path):
-    from desenho_paletes.servicos.embalagem import Embalagem
+    """O desenho do exemplo é copiado; nos textos, só o comprimento das fitas muda (conta)."""
+    from desenho_paletes.desenho.gerar_pdf import calcular_embalagem
 
+    carga = {"id": 1, "linhas": [[0, 0, 1000, 0], [0, 0, 0, 500], [1000, 0, 1000, 500]],
+             "textos": [
+                 {"x": 900, "y": 600, "tipo": "protetor",
+                  "texto": "Protetor de canto Polionda (4x) -",
+                  "altura": 30, "anexo": 1},
+                 {"x": 0, "y": 600, "tipo": "cantoneira", "texto": "-Cantoneira Polionda (16x)",
+                  "altura": 30, "anexo": 1},
+                 {"x": 0, "y": -50, "tipo": "longitudinal",
+                  "texto": "Fita para arqueamento -\nlongitudinal - 4875mm (2x)", "altura": 30,
+                  "anexo": 1},
+                 {"x": 800, "y": -50, "tipo": "transversal",
+                  "texto": "-Fita para arqueamento transversal - 2960mm (4x)", "altura": 30,
+                  "anexo": 1}]}
     pr = propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000), RedeFalsa())
-    texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf", embalagem=Embalagem(4, 2, 16, 4))
-                         )[0].get_text()
+    contas = calcular_embalagem(pr)
+    texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf", carga=carga))[0].get_text()
     for esperado in ("Protetor de canto Polionda (4x)", "Cantoneira Polionda (16x)",
-                     "Fita para arqueamento transversal", "(4x)",
-                     "Fita para arqueamento longitudinal"):
+                     f"transversal - {round(contas.fita_transversal)}mm (4x)",
+                     f"longitudinal - {round(contas.fita_longitudinal)}mm (2x)"):
         assert esperado in texto, esperado
+    assert "4875" not in texto and "2960" not in texto  # medidas do exemplo trocadas

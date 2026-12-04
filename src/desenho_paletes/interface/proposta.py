@@ -635,14 +635,13 @@ class PainelProposta(QWidget):
 
                 raiz = self._pasta_dados or Path.cwd()
                 pr = self.proposta
-                # palete fechado: quantidades dos exemplos de carga fechada mais parecidos
-                emb = fechamento.sugerir(fechamento.carregar(raiz), pr.comprimento,
-                                         pr.largura).embalagem
+                # palete fechado: o desenho do exemplo de carga fechada que mais se encaixa
+                sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura)
                 destino = gerar_pdf(
                     pr, (pasta or self._pasta_desenhos()) / nome_do_arquivo(dados["numero"], letra),
-                    cb, raiz / "logo_mg_escuro.png", emb)
+                    cb, raiz / "logo_mg_escuro.png", sug.desenho)
                 # aprovado: a embalagem dele entra no "banco" para os próximos
-                fechamento.registrar_aprovada(raiz, pr.comprimento, pr.largura, emb,
+                fechamento.registrar_aprovada(raiz, pr.comprimento, pr.largura, sug,
                                               destino.stem)
             except Exception as erro:  # pasta sem permissão, PDF aberto no leitor…
                 self.resultado_pdf.setObjectName("erro")

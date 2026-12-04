@@ -174,9 +174,10 @@ flowchart LR
   relato vira **regra no Manual** (o quê, por quê, origem) com o exemplo do que o programa tinha
   proposto e da correção; a correção entra como exemplo e a rede é retreinada.
 - **Palete embalado no desenho**: a folha mostra também a carga fechada (fitas de arqueamento,
-  cantoneiras e protetores de canto). As quantidades vêm dos exemplos de carga fechada de
-  tamanho mais parecido; cada desenho aprovado vira exemplo para os próximos. Os comprimentos
-  das fitas e do filme plástico saem das mesmas contas da calculadora de paletes.
+  cantoneiras e protetores de canto) usando o **desenho real do exemplo de carga fechada mais
+  parecido** — 79 exemplos separados do arquivo de regras, traço a traço. Só o comprimento das
+  fitas é trocado, pela mesma conta da calculadora de paletes; cada desenho aprovado vira
+  exemplo para os próximos.
 - **Conversa com a IA**: a pessoa escreve do seu jeito ("coloca outra encostada", "gastou
   madeira à toa") e uma IA de linguagem **rodando no próprio computador** (Ollama) transforma
   a frase nos mesmos ajustes dos botões; quando o relato vale para outros paletes, sugere uma

@@ -16,13 +16,13 @@ Nada aqui conhece a tela.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
 import pymupdf
 
-from desenho_paletes.servicos.embalagem import PADRAO, Embalagem
 from desenho_paletes.servicos.proposta import Peca, PropostaCompleta
 
 A3 = pymupdf.paper_rect("a3-l")  # 1190,6 × 841,9 pt
@@ -444,106 +444,61 @@ def _diedro(pg, r: pymupdf.Rect):
 
 
 # ---------------------------------------------------------------- palete embalado
-def _caixa_iso(pg, c: _Caixa, pt, largura=0.5):
-    """Uma caixa em isométrica: só as 3 faces que aparecem (cima, frente, lado)."""
-    faces = [
-        [pt(c.x0, c.y0, c.z1), pt(c.x1, c.y0, c.z1), pt(c.x1, c.y1, c.z1), pt(c.x0, c.y1, c.z1)],
-        [pt(c.x0, c.y1, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1), pt(c.x0, c.y1, c.z1)],
-        [pt(c.x1, c.y0, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1), pt(c.x1, c.y0, c.z1)],
-    ]
-    for f in faces:
-        pg.draw_polyline(f + [f[0]], color=PRETO, fill=BRANCO, width=largura)
+_MEDIDA_FITA = re.compile(r"\d{3,5}(\s*mm)")
 
 
-def _vista_embalada(pg, pr: PropostaCompleta, emb: Embalagem, area: pymupdf.Rect):
-    """Palete fechado (só para visualizar, sem escala): carga em cima do palete, fitas
-    transversais e longitudinais, cantoneiras onde a fita passa na quina e protetores de
-    canto — como os exemplos de carga fechada do arquivo de regras do ZWCAD."""
-    larg, comp = pr.largura, pr.comprimento
+def texto_da_carga(texto: str, tipo: str, contas: Contas) -> str:
+    """Texto do exemplo com o comprimento das fitas trocado pelo da conta (o resto — as
+    quantidades, as quebras de linha, o traço do lado da seta — fica como o desenhista fez)."""
+    if tipo == "transversal":
+        return _MEDIDA_FITA.sub(lambda m: f"{round(contas.fita_transversal)}{m.group(1)}", texto,
+                                count=1)
+    if tipo == "longitudinal":
+        return _MEDIDA_FITA.sub(lambda m: f"{round(contas.fita_longitudinal)}{m.group(1)}",
+                                texto, count=1)
+    return texto
+
+
+def _vista_embalada(pg, pr: PropostaCompleta, carga: dict, area: pymupdf.Rect,
+                    limite: pymupdf.Rect, tam: float = 9.0):
+    """Palete fechado: o desenho de um exemplo de carga fechada do arquivo de regras do ZWCAD
+    (o que mais se encaixa — servicos/embalagem.py), copiado traço a traço, com os textos no
+    mesmo lugar (letra legível, sem escala) e o comprimento das fitas da conta."""
     contas = calcular_embalagem(pr)
-    z0 = 2 * MADEIRA
-    alto = max(contas.altura_pilha, 0.05 * max(larg, comp))  # fina demais não aparece
-    z1 = z0 + alto
-    palete = _caixas(pr)
-    carga = _Caixa(0, 0, z0, larg, comp, z1, "carga")
-    cantos = [(x, y, z) for x in (0, larg) for y in (0, comp) for z in (0, z1)]
+    # o tamanho vem dos traços (as setas já chegam até onde ficam os textos)
+    xs = [v for a, _, c, _ in carga["linhas"] for v in (a, c)]
+    ys = [v for _, b, _, d in carga["linhas"] for v in (b, d)]
+    esc = min(area.width / (max(xs) - min(xs)), area.height / (max(ys) - min(ys)))
+    ox = area.x0 + (area.width - (max(xs) - min(xs)) * esc) / 2
+    oy = area.y0 + (area.height - (max(ys) - min(ys)) * esc) / 2
 
-    def proj(x, y, z):
-        return (x - y) * COS30, (x + y) * SEN30 - z
+    def pt(x, y):  # DXF (y para cima) → folha (y para baixo)
+        return pymupdf.Point(ox + (x - min(xs)) * esc, oy + (max(ys) - y) * esc)
 
-    us = [proj(*c)[0] for c in cantos]
-    vs = [proj(*c)[1] for c in cantos]
-    esc = min(area.width / (max(us) - min(us)), area.height / (max(vs) - min(vs)))
-    ox = area.x0 + (area.width - (max(us) - min(us)) * esc) / 2 - min(us) * esc
-    oy = area.y0 + (area.height - (max(vs) - min(vs)) * esc) / 2 - min(vs) * esc
-
-    def pt(x, y, z):
-        u, v = proj(x, y, z)
-        return pymupdf.Point(ox + u * esc, oy + v * esc)
-
-    for c in palete:
-        _caixa_iso(pg, c, pt, 0.4)
-    _caixa_iso(pg, carga, pt, 0.6)
-    # divisa das pilhas (grade) na face de cima
-    cols, lins = pr.grade if larg <= comp else pr.grade[::-1]
-    for i in range(1, cols):
-        x = larg * i / cols
-        pg.draw_line(pt(x, 0, z1), pt(x, comp, z1), color=PRETO, width=0.3)
-    for j in range(1, lins):
-        y = comp * j / lins
-        pg.draw_line(pt(0, y, z1), pt(larg, y, z1), color=PRETO, width=0.3)
-
-    fita = 18.0  # largura da fita no desenho (mm)
-    ys = [comp * (i + 0.5) / emb.transversais for i in range(emb.transversais)]
-    xs = [larg * (j + 0.5) / emb.longitudinais for j in range(emb.longitudinais)]
-    for y in ys:  # transversal: por cima e descendo pelo lado da direita
-        for d in (-fita / 2, fita / 2):
-            pg.draw_polyline([pt(0, y + d, z1), pt(larg, y + d, z1), pt(larg, y + d, 0)],
-                             color=PRETO, width=0.4)
-    for x in xs:  # longitudinal: por cima e descendo pela frente
-        for d in (-fita / 2, fita / 2):
-            pg.draw_polyline([pt(x + d, 0, z1), pt(x + d, comp, z1), pt(x + d, comp, 0)],
-                             color=PRETO, width=0.4)
-
-    tam = 0.025 * max(larg, comp)  # cantoneira e protetor: pequenos, sem escala
-    cant = [(larg - tam, y - tam / 2, larg, y + tam / 2) for y in ys]
-    cant += [(0, y - tam / 2, tam, y + tam / 2) for y in ys]
-    cant += [(x - tam / 2, comp - tam, x + tam / 2, comp) for x in xs]
-    cant += [(x - tam / 2, 0, x + tam / 2, tam) for x in xs]
-    for x0, y0, x1, y1 in cant:  # cantoneira: dobra na quina, um pouco acima da carga
-        _caixa_iso(pg, _Caixa(x0, y0, z1 - tam * 0.6, x1, y1, z1 + tam * 0.15, "c"), pt, 0.4)
-    prot = [(x, y) for x in (0, larg - tam * 1.4) for y in (0, comp - tam * 1.4)]
-    for x, y in prot:  # protetor de canto: capa nos 4 cantos de cima
-        _caixa_iso(pg, _Caixa(x, y, z1 - tam * 0.8, x + tam * 1.4, y + tam * 1.4,
-                              z1 + tam * 0.3, "p"), pt, 0.5)
-
-    # textos com setas, como nos desenhos reais
-    alvo_prot = pt(larg - tam * 0.7, tam * 0.7, z1 + tam * 0.3)
-    alvo_cant = pt(xs[0], 0 + tam / 2, z1 + tam * 0.15)
-    alvo_long = pt(xs[-1], comp, z1 * 0.45)
-    alvo_trans = pt(larg, ys[-1], z1 * 0.45)
-    topo, baixo = area.y0 - 6, area.y1 + 16
-    itens = [
-        (f"Protetor de canto Polionda ({emb.protetores}x)", area.x1 - 150, topo, alvo_prot),
-        (f"Cantoneira Polionda ({emb.cantoneiras}x)", area.x0 - 10, topo + 22, alvo_cant),
-        (f"Fita para arqueamento longitudinal - {_mm(round(contas.fita_longitudinal))}mm "
-         f"({emb.longitudinais}x)", area.x0 - 40, baixo, alvo_long),
-        (f"Fita para arqueamento transversal - {_mm(round(contas.fita_transversal))}mm "
-         f"({emb.transversais}x)", area.x1 - 150, baixo + 22, alvo_trans),
-    ]
-    for texto, x, y, alvo in itens:
-        _texto(pg, x, y, texto, 9.5, ITALICO)
-        fim = x + pymupdf.get_text_length(texto, fontname=ITALICO, fontsize=9.5)
-        # a linha sai da borda do texto (em cima ou embaixo) mais perto da peça, nunca por
-        # cima das letras
-        de = pymupdf.Point(min(max(alvo.x, x + 10), fim - 10), y - 12 if alvo.y < y else y + 3)
-        pg.draw_line(de, alvo, color=PRETO, width=0.4)
-        _seta(pg, (alvo.x, alvo.y), (de.x, de.y), 6)
+    forma = pg.new_shape()
+    for a, b, c, d in carga["linhas"]:
+        forma.draw_line(pt(a, b), pt(c, d))
+    forma.finish(color=PRETO, width=0.35)
+    forma.commit()
+    for t in carga["textos"]:
+        linhas = texto_da_carga(t["texto"], t["tipo"], contas).split("\n")
+        larg = max(pymupdf.get_text_length(lin, fontname=ITALICO, fontsize=tam) for lin in linhas)
+        alto = len(linhas) * tam * 1.25
+        col, lin = (t["anexo"] - 1) % 3, (t["anexo"] - 1) // 3
+        p = pt(t["x"], t["y"])
+        x0 = p.x - larg * col / 2  # ponto do texto: esquerda, centro ou direita
+        y0 = p.y - alto * lin / 2  # em cima, no meio ou embaixo
+        x0 = min(max(x0, limite.x0), limite.x1 - larg)  # nunca para fora da folha
+        y0 = min(max(y0, limite.y0), limite.y1 - alto)
+        for k, linha in enumerate(linhas):
+            _texto(pg, x0, y0 + tam * (0.9 + 1.25 * k), linha, tam, ITALICO)
 
 
 # ---------------------------------------------------------------- folha
 def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None = None,
-              logo: Path | None = None, embalagem: Embalagem | None = None) -> Path:
+              logo: Path | None = None, carga: dict | None = None) -> Path:
+    """``carga``: o exemplo de carga fechada a copiar (servicos/embalagem.sugerir); sem ele,
+    a folha sai sem a vista do palete fechado."""
     cb = carimbo or Carimbo()
     quando = (cb.data or date.today()).strftime("%d/%m/%y")
     doc = pymupdf.open()
@@ -570,11 +525,13 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 70, y_textos, passo)
 
     # palete fechado (alto à direita) e o texto da embalagem embaixo dele
-    _vista_embalada(pg, proposta, embalagem or PADRAO,
-                    # começa abaixo do canto da tabela de revisões (servicos/revisao.CANTO)
-                    pymupdf.Rect(moldura.x0 + 760, moldura.y0 + 128, moldura.x1 - 70,
-                                 moldura.y0 + 300))
-    _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 366)
+    if carga:  # começa abaixo do canto da tabela de revisões (servicos/revisao.CANTO)
+        _vista_embalada(pg, proposta, carga,
+                        pymupdf.Rect(moldura.x0 + 760, moldura.y0 + 135, moldura.x1 - 60,
+                                     moldura.y0 + 335),
+                        pymupdf.Rect(moldura.x0 + 690, moldura.y0 + 128, moldura.x1 - 6,
+                                     moldura.y0 + 350))
+    _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 378)
     _revisoes(pg, cb, quando, moldura.x1, moldura.y0)
     _carimbo(pg, proposta, cb, quando,
              pymupdf.Rect(moldura.x1 - 470, moldura.y1 - 170, moldura.x1, moldura.y1), logo)
