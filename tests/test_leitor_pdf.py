@@ -35,10 +35,10 @@ def test_separa_cotas_por_direcao_e_mede_palete():
     assert d.palete == (600, 700)
 
 
-def test_dimensao_com_x_maiusculo_e_capacidade_antiga():
+def test_dimensao_com_x_maiusculo_e_peso_do_pedido():
     d = interpretar([Texto("1,70 X 581 X 157", H, 8), Texto("Palete p/ 2500kg", H, 12)])
     assert d.item == (1.7, 581.0, 157.0)
-    assert d.capacidade_kg == 2500
+    assert d.pedido_kg == 2500
 
 
 def test_sem_cotas_nao_inventa_palete():
@@ -52,3 +52,8 @@ def test_completo_exige_item_e_cotas():
     assert esta_completo(base)
     assert not esta_completo({**base, "esp": ""})
     assert not esta_completo({**base, "cotas_h": ""})
+
+
+def test_peso_do_pedido_sem_a_palavra_palete_e_com_espaco_duro():
+    d = interpretar([Texto("p/ 2000 kg", H, 12)])
+    assert d.pedido_kg == 2000
