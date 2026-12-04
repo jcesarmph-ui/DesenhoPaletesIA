@@ -170,6 +170,9 @@ flowchart LR
   pilhas (como nos desenhos da empresa); quando não aguenta, **duas madeiras juntas**.
 - Cada palete aprovado entra na base com os ajustes feitos e conta mais que um desenho antigo
   no retreino: é a decisão mais nova, conferida por uma pessoa.
+- **Registrar lição**: quando um palete quebra, faz barriga ou sai reforçado demais, o
+  relato vira **regra no Manual** (o quê, por quê, origem) com o exemplo do que o programa tinha
+  proposto e da correção; a correção entra como exemplo e a rede é retreinada.
 - Chapa maior que a maior madeira comprada (3000 mm): o palete fica com 3000 mm e a chapa,
   **centralizada**, passa a mesma medida para cada lado.
 
@@ -206,7 +209,8 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
 - [x] **Etapa 5** — Gerar o desenho: DXF para o CAD e PDF A3 no formato dos desenhos da empresa, com revisão de palete existente
 - [ ] **Etapa 6** — Aprendizado com o uso
   - [x] Ajustes na proposta (+/− madeira, +/− reforço, duas madeiras juntas entre pilhas) e retreino a cada desenho aprovado
-  - [ ] Registro de lições (palete que quebrou) e conversa com IA de linguagem local
+  - [x] Registrar lição: palete que quebrou, fez barriga ou saiu reforçado demais vira regra no manual, e a correção vira exemplo para a rede
+  - [ ] Conversa com IA de linguagem local, que transforma o relato em regra para a pessoa aprovar
 
 ---
 

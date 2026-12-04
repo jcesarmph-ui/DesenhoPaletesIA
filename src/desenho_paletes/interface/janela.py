@@ -119,7 +119,8 @@ class JanelaManual(QMainWindow):
         self._abas = QTabWidget()
         self._abas.setCursor(Qt.CursorShape.PointingHandCursor)
         raiz.addWidget(self._abas, 1)
-        self._proposta = PainelProposta(self._tema, self._pasta_dados)
+        self._proposta = PainelProposta(self._tema, self._pasta_dados, repo=self._repo,
+                                        ao_criar_regra=self.recarregar)
         self._abas.addTab(self._proposta, "Proposta")
         pagina_manual = QWidget()
         self._abas.addTab(pagina_manual, "Manual de regras")

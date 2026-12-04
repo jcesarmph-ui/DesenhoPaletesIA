@@ -130,3 +130,44 @@ def test_gerar_desenho_guarda_o_aprovado(painel, tmp_path):
     assert "guardado como exemplo" in painel.resultado_pdf.text()
     [linha] = ler_aprovados(tmp_path)
     assert linha["arquivo"] == "50-99-0003" and linha["ajustes"] == "madeiras +1"
+
+
+def test_janela_registrar_licao(tmp_path):
+    from desenho_paletes.dados.repositorio import RepositorioRegras
+    from desenho_paletes.servicos.aprendizado import ler_aprovados
+
+    app = QApplication.instance() or QApplication([])
+    repo = RepositorioRegras(tmp_path / "regras.db")
+    avisado = []
+    painel = PainelProposta("escuro", tmp_path, repo=repo, ao_criar_regra=lambda: avisado.append(1))
+    assert not painel.botao_licao.isHidden()
+    # sem proposta: só regra
+    janela = painel.registrar_licao(abrir=False)
+    assert janela.usar_correcao.isHidden()
+    janela.salvar()
+    assert "o que aconteceu, título, o que aprendemos" in janela.resultado.text()
+    # com proposta ajustada: vira regra + exemplo
+    _preencher(painel, esp="1,0", larg="1000", comp="2000", pedido_kg="1000")
+    painel.calcular()
+    janela = painel.registrar_licao(abrir=False)
+    assert not janela.usar_correcao.isChecked()  # sem ajustes, não marca sozinho
+    janela.usar_correcao.setChecked(True)
+    janela.botoes_tipo["Quebrou"].setChecked(True)
+    janela.titulo.setText("Palete quebrou")
+    janela.regra.setPlainText("Pôr reforço")
+    janela.salvar()
+    assert "igual ao que o programa propôs" in janela.resultado.text()
+    painel.botoes_ajuste["mais_reforco"].click()
+    janela = painel.registrar_licao(abrir=False)
+    assert janela.usar_correcao.isChecked()
+    janela.botoes_tipo["Quebrou"].setChecked(True)
+    janela.titulo.setText("Palete quebrou")
+    janela.regra.setPlainText("Pôr reforço")
+    janela.salvar()
+    assert janela.result() == janela.DialogCode.Accepted
+    assert janela.mensagem.startswith("✔ Lição salva como regra nº 1")
+    assert avisado == [1] and repo.obter(1).titulo == "Palete quebrou"
+    assert ler_aprovados(tmp_path)[0]["arquivo"] == "lição 1"
+    painel.close()
+    repo.fechar()
+    del app

@@ -114,8 +114,11 @@ class DesenhoPalete(QWidget):
 
 
 class PainelProposta(QWidget):
-    def __init__(self, tema: str, pasta_dados: Path | None = None, modelo=None):
+    def __init__(self, tema: str, pasta_dados: Path | None = None, modelo=None, repo=None,
+                 ao_criar_regra=None):
         super().__init__()
+        self._repo = repo  # manual de regras (lição vira regra)
+        self._ao_criar_regra = ao_criar_regra  # a janela recarrega a lista do manual
         self._modelo = modelo
         self._pasta_dados = pasta_dados
         if modelo is None and pasta_dados and (pasta_dados / "modelo_palete.joblib").exists():
@@ -252,6 +255,18 @@ class PainelProposta(QWidget):
         self.botao_juntas.toggled.connect(self._trocar_juntas)
         self.botao_juntas.hide()  # só com mais de uma pilha lado a lado
         grade_ajuste.addWidget(self.botao_juntas, 2, 0, 1, 2)
+        self.botao_licao = QPushButton("Registrar lição")
+        self.botao_licao.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_licao.setToolTip("Palete que quebrou, fez barriga ou saiu reforçado demais: "
+                                    "vira regra no manual e a rede aprende com a correção")
+        self.botao_licao.clicked.connect(lambda: self.registrar_licao())
+        self.botao_licao.setVisible(self._repo is not None)
+        grade_ajuste.addWidget(self.botao_licao, 3, 0, 1, 2)
+        self.resultado_licao = QLabel()
+        self.resultado_licao.setObjectName("ok")
+        self.resultado_licao.setWordWrap(True)
+        self.resultado_licao.hide()  # só ocupa lugar quando tem texto
+        grade_ajuste.addWidget(self.resultado_licao, 4, 0, 1, 2)
         lado.addLayout(grade_ajuste)
         self.info_ajustes = QLabel()
         self.info_ajustes.setObjectName("dica")
@@ -529,21 +544,44 @@ class PainelProposta(QWidget):
         _mostrar_resultado(self.resultado_pdf)
         return destino
 
-    def _aprender(self, arquivo: str) -> str:
-        """Palete aprovado vira exemplo e a rede é retreinada (segundos). Devolve o texto
-        que vai junto do ✔; um erro aqui nunca desfaz o desenho já gerado."""
+    # ---------- lição ----------
+    def registrar_licao(self, abrir: bool = True):
+        """Abre a janela "Registrar lição" (abrir=False devolve a janela sem mostrar: testes)."""
+        from desenho_paletes.interface.licao import JanelaLicao
+
+        janela = JanelaLicao(self, self.proposta, self._gravar_licao)
+        if not abrir:
+            return janela
+        if janela.exec() and janela.mensagem:
+            self.mostrar_licao_salva(janela.mensagem)
+        return janela
+
+    def mostrar_licao_salva(self, texto: str) -> None:
+        self.resultado_licao.setText(texto)
+        _mostrar_resultado(self.resultado_licao)
+
+    def _gravar_licao(self, licao, corrigir: bool) -> str:
         import getpass
 
+        from desenho_paletes.servicos.licao import registrar_licao
+
+        original = None
+        if corrigir:
+            original = propor(self._pedido, self._modelo)  # o que o programa tinha proposto
+        regra = registrar_licao(self._repo, self._pasta_dados or Path.cwd(), licao,
+                                getpass.getuser(), self.proposta if corrigir else None, original)
+        if self._ao_criar_regra:
+            self._ao_criar_regra()
+        texto = f"✔ Lição salva como regra nº {regra.id} no manual"
+        return texto + (self._retreinar() if corrigir else ".")
+
+    def _retreinar(self) -> str:
         from PySide6.QtWidgets import QApplication
 
         from desenho_paletes.rede.modelo import carregar
         from desenho_paletes.servicos import aprendizado
 
         pasta = self._pasta_dados or Path.cwd()
-        try:
-            aprendizado.registrar(pasta, self.proposta, arquivo, getpass.getuser())
-        except Exception as erro:  # aprovados.csv aberto no Excel…
-            return f" — ✖ não guardou como exemplo: {erro}"
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             desenhos, aprovados = aprendizado.retreinar(pasta)
@@ -556,6 +594,19 @@ class PainelProposta(QWidget):
         return (f" — guardado como exemplo; rede retreinada com {desenhos} desenhos + "
                 f"{aprovados} aprovados.")
 
+    def _aprender(self, arquivo: str) -> str:
+        """Palete aprovado vira exemplo e a rede é retreinada (segundos). Devolve o texto
+        que vai junto do ✔; um erro aqui nunca desfaz o desenho já gerado."""
+        import getpass
+
+        from desenho_paletes.servicos import aprendizado
+
+        try:
+            aprendizado.registrar(self._pasta_dados or Path.cwd(), self.proposta, arquivo,
+                                  getpass.getuser())
+        except Exception as erro:  # aprovados.csv aberto no Excel…
+            return f" — ✖ não guardou como exemplo: {erro}"
+        return self._retreinar()
 
 def _mostrar_resultado(rotulo: QLabel) -> None:
     rotulo.style().unpolish(rotulo)
