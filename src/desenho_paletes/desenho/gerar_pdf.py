@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pymupdf
 
+from desenho_paletes.leitura.cargas_fechadas import LARGURA_LETRA, PERTO_TEXTO, SETA_MIN
 from desenho_paletes.servicos.proposta import Peca, PropostaCompleta
 
 A3 = pymupdf.paper_rect("a3-l")  # 1190,6 × 841,9 pt
@@ -459,6 +460,24 @@ def texto_da_carga(texto: str, tipo: str, contas: Contas) -> str:
     return texto
 
 
+def _ponta_da_seta(linhas: list, t: dict) -> tuple[float, float] | None:
+    """Onde a seta do texto termina no desenho do ZWCAD: a ponta de traço mais perto do
+    fim da 1ª linha (texto "… -") ou do começo (texto "-…")."""
+    primeira = t["texto"].split("\n")[0].rstrip()
+    if primeira.endswith("-"):
+        alvo = (t["x"] + LARGURA_LETRA * t["altura"] * len(primeira), t["y"] - t["altura"] / 2)
+    elif t["texto"].startswith("-"):
+        alvo = (t["x"], t["y"] - t["altura"] / 2)
+    else:
+        return None
+    pontas = [(x, y) for a, b, c, d in linhas if math.hypot(c - a, d - b) >= SETA_MIN
+              for x, y in ((a, b), (c, d))]
+    perto = min(pontas, key=lambda q: math.hypot(q[0] - alvo[0], q[1] - alvo[1]), default=None)
+    if perto is None or math.hypot(perto[0] - alvo[0], perto[1] - alvo[1]) > PERTO_TEXTO:
+        return None
+    return perto
+
+
 def _vista_embalada(pg, pr: PropostaCompleta, carga: dict, area: pymupdf.Rect,
                     limite: pymupdf.Rect, tam: float = 9.0):
     """Palete fechado: o desenho de um exemplo de carga fechada do arquivo de regras do ZWCAD
@@ -488,6 +507,16 @@ def _vista_embalada(pg, pr: PropostaCompleta, carga: dict, area: pymupdf.Rect,
         p = pt(t["x"], t["y"])
         x0 = p.x - larg * col / 2  # ponto do texto: esquerda, centro ou direita
         y0 = p.y - alto * lin / 2  # em cima, no meio ou embaixo
+        # a letra do PDF não tem a largura da do ZWCAD: o texto encosta na ponta da sua seta
+        ponta = _ponta_da_seta(carga["linhas"], t)
+        if ponta is not None:
+            q = pt(*ponta)
+            y0 = q.y - tam * 0.6
+            if linhas[0].rstrip().endswith("-"):  # a seta sai do fim da 1ª linha
+                x0 = q.x - pymupdf.get_text_length(linhas[0].rstrip(), fontname=ITALICO,
+                                                   fontsize=tam) - 1
+            else:  # a seta sai do começo ("-Cantoneira…")
+                x0 = q.x + 1
         x0 = min(max(x0, limite.x0), limite.x1 - larg)  # nunca para fora da folha
         y0 = min(max(y0, limite.y0), limite.y1 - alto)
         for k, linha in enumerate(linhas):
@@ -529,7 +558,7 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     if carga:  # começa abaixo do canto da tabela de revisões (servicos/revisao.CANTO)
         # e à direita da vista lateral (os textos não podem cair em cima dela)
         fim_lateral = x_lateral + ALTURA_PALETE * esc + 12
-        x_textos = max(moldura.x0 + 495, fim_lateral)
+        x_textos = max(moldura.x0 + 470, fim_lateral)
         _vista_embalada(pg, proposta, carga,
                         pymupdf.Rect(max(moldura.x0 + 560, x_textos + 60), moldura.y0 + 140,
                                      moldura.x1 - 40, moldura.y0 + 445),

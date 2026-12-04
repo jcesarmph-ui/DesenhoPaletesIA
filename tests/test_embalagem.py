@@ -75,3 +75,32 @@ def test_aprovado_entra_no_banco_e_pesa_mais(tmp_path):
     # aprovado (peso 2) ganha do exemplo do ZWCAD de mesmo tamanho (peso 1)
     s = sugerir(tmp_path, 1200, 2242)
     assert s.embalagem == Embalagem(4, 2, 16, 4) and s.desenho["id"] == 2
+
+
+def test_tira_seta_que_nao_leva_a_texto():
+    """Seta com ponta solta longe de todo texto sai; a que chega no texto fica (mesmo com a
+    outra ponta solta no desenho); traço do desenho (encostado nos outros) fica."""
+    from desenho_paletes.leitura.cargas_fechadas import tirar_setas_soltas
+
+    caixa = [[0, 0, 1000, 0], [1000, 0, 1000, 500], [1000, 500, 0, 500], [0, 500, 0, 0]]
+    seta_do_texto = [500, 500, 500, 900]  # vai até o texto
+    seta_solta = [1000, 250, 1400, 300]  # o texto dela não foi copiado
+    texto = {"x": 300, "y": 960, "texto": "Protetor de canto Polionda (4x) -", "altura": 30,
+             "anexo": 1}
+    ficou = tirar_setas_soltas(caixa + [seta_do_texto, seta_solta], [texto])
+    assert seta_do_texto in ficou and seta_solta not in ficou
+    assert all(t in ficou for t in caixa)
+
+
+def test_texto_encosta_na_ponta_da_sua_seta():
+    from desenho_paletes.desenho.gerar_pdf import _ponta_da_seta
+
+    linhas = [[500, 500, 960, 940], [0, 0, 1000, 0]]
+    fim = {"x": 300, "y": 960, "texto": "Protetor de canto Polionda (4x) -", "altura": 30,
+           "anexo": 1}  # seta sai do fim do texto (~300 + 0,66 × 30 × 33)
+    assert _ponta_da_seta(linhas, fim) == (960, 940)
+    comeco = {"x": 1010, "y": 15, "texto": "-Cantoneira Polionda (14x)", "altura": 30,
+              "anexo": 1}  # seta sai do começo
+    assert _ponta_da_seta(linhas, comeco) == (1000, 0)
+    longe = dict(comeco, x=5000)
+    assert _ponta_da_seta(linhas, longe) is None

@@ -83,6 +83,58 @@ def _ler_entidades(dxf: Path):
     return tracos, textos
 
 
+LARGURA_LETRA = 0.66  # largura média de uma letra no ZWCAD, em alturas de texto
+PERTO_TEXTO = 150.0  # ponta de seta a menos disso de um texto é a seta dele
+SETA_MIN = 80.0  # traço menor que isso não é seta (é detalhe do desenho)
+
+
+def caixa_do_texto(t: dict) -> tuple[float, float, float, float]:
+    """Retângulo aproximado do texto no ZWCAD (x0, y0, x1, y1), com y para cima."""
+    linhas = t["texto"].split("\n")
+    larg = LARGURA_LETRA * t["altura"] * max(len(lin) for lin in linhas)
+    alto = 1.6 * t["altura"] * len(linhas)
+    col, lin = (t["anexo"] - 1) % 3, (t["anexo"] - 1) // 3
+    x0 = t["x"] - larg * col / 2
+    y1 = t["y"] + alto * lin / 2
+    return x0, y1 - alto, x0 + larg, y1
+
+
+def _distancia_ao_traco(x, y, a, b, c, d) -> float:
+    dx, dy = c - a, d - b
+    q = dx * dx + dy * dy
+    k = 0.0 if q == 0 else max(0.0, min(1.0, ((x - a) * dx + (y - b) * dy) / q))
+    return math.hypot(x - (a + k * dx), y - (b + k * dy))
+
+
+def tirar_setas_soltas(linhas: list[list[float]], textos: list[dict]) -> list[list[float]]:
+    """Tira as setas que não levam a nenhum texto da embalagem (o texto delas era outra
+    coisa, que não é copiada): traço comprido com uma ponta solta — sem encostar em nenhum
+    outro traço — longe de todos os textos. Pedido do usuário: "alguns [riscos] vão pra
+    lugar nenhum"."""
+    celula = 50.0
+    grade = defaultdict(set)
+    for i, (a, b, c, d) in enumerate(linhas):
+        for gx in range(int(min(a, c) // celula) - 1, int(max(a, c) // celula) + 2):
+            for gy in range(int(min(b, d) // celula) - 1, int(max(b, d) // celula) + 2):
+                grade[(gx, gy)].add(i)
+    caixas = [caixa_do_texto(t) for t in textos]
+
+    def solta(i, x, y):
+        vizinhos = grade.get((int(x // celula), int(y // celula)), ())
+        return all(j == i or _distancia_ao_traco(x, y, *linhas[j]) > 4 for j in vizinhos)
+
+    def longe_dos_textos(x, y):
+        return all(math.hypot(max(c[0] - x, 0, x - c[2]), max(c[1] - y, 0, y - c[3]))
+                   > PERTO_TEXTO for c in caixas)
+
+    # a seta do texto tem uma ponta no texto e a outra solta no desenho: essa fica
+    fora = {i for i, (a, b, c, d) in enumerate(linhas)
+            if math.hypot(c - a, d - b) >= SETA_MIN
+            and all(longe_dos_textos(x, y) for x, y in ((a, b), (c, d)))
+            and any(solta(i, x, y) for x, y in ((a, b), (c, d)))}
+    return [s for i, s in enumerate(linhas) if i not in fora]
+
+
 def separar_exemplos(tracos: list[tuple], textos: list[dict]) -> list[dict]:
     """Grupos de traços ligados que têm textos de embalagem por perto → exemplos."""
     nossos = [dict(t, tipo=tipo_do_texto(t["texto"])) for t in textos]
@@ -155,6 +207,7 @@ def separar_exemplos(tracos: list[tuple], textos: list[dict]) -> list[dict]:
         comp = (tamanho["longitudinal"] - FOLGA_FITA) / 2 - ALTURA_TIPICA
         larg = (tamanho["transversal"] - FOLGA_FITA) / 2 - ALTURA_TIPICA - ALTURA_PALETE
         cx0, cy0, _, _ = caixas[i]
+        g = tirar_setas_soltas([list(s) for s in g], tx)
         exemplos.append({
             "id": len(exemplos) + 1,
             "comprimento": round(comp), "largura": round(larg),
