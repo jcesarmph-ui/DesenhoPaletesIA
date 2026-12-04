@@ -53,3 +53,29 @@ def test_cada_seta_na_sua_peca_sem_cruzar():
     assert len({(q.x, q.y) for q in a}) == 3  # três pontos diferentes
     # tipo sem ponto à vista: sem seta (não quebra)
     assert escolher_alvos([10], ["reforco"], {"reforco": []}) == [None]
+
+
+def test_embalagem_igual_ao_desenho_real():
+    """Contas do Cálculo de Paletes conferidas no 50-99-1124 (1200 × 2242, pilha de 43 mm):
+    fita longitudinal 4669, transversal 2845, filme 1600 × 4569 (1 mm de arredondamento)."""
+    from desenho_paletes.desenho.gerar_pdf import calcular_embalagem
+
+    class Pr:  # só o que a conta usa
+        largura, comprimento, chapas_por_pilha = 1200.0, 2242.0, 22
+
+        class pedido:
+            esp = 1.9
+
+    e = calcular_embalagem(Pr())
+    assert e.altura_pilha == 42  # 22 × 1,9 = 41,8 → 42
+    assert abs(e.fita_longitudinal - 4669) <= 3 and abs(e.fita_transversal - 2845) <= 3
+    assert e.filme_largura == 1600 and abs(e.filme_comprimento - 4569) <= 3
+    assert not e.filme_estreito
+    Pr.largura = 1580.0
+    assert calcular_embalagem(Pr()).filme_estreito  # 1580 + 42 não cabe no rolo de 1600
+
+
+def test_pdf_tem_filme_plastico(tmp_path):
+    pr = propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000), RedeFalsa())
+    texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf"))[0].get_text()
+    assert "Filme plástico:" in texto and "Largura: 1600mm" in texto

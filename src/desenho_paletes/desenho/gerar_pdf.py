@@ -288,13 +288,49 @@ def _setas_das_pecas(pg, pr: PropostaCompleta, pontos: dict, x_texto: float, y0:
             _seta(pg, (alvo.x, alvo.y), (x_texto - 30, y - 5), 7)
 
 
+LARGURA_FILME = 1600.0  # mm: o rolo já vem com 1600 de largura, não se corta (usuário)
+FOLGA_FITA = 100.0  # mm somados à fita (Cálculo de Paletes, valores_fixos.folga_fita)
+ALTURA_PALETE = 2 * MADEIRA  # madeira de baixo + madeira de cima
+
+
+@dataclass(frozen=True)
+class Embalagem:
+    """Contas da embalagem, as mesmas do Cálculo de Paletes (regras/calculos.py)."""
+
+    altura_pilha: float
+    filme_largura: float
+    filme_comprimento: float
+    fita_transversal: float
+    fita_longitudinal: float
+    largura_necessaria: float  # largura do palete + altura da pilha (conta do Cálculo)
+
+    @property
+    def filme_estreito(self) -> bool:
+        """O rolo de 1600 não cobre a largura do palete + a altura da pilha."""
+        return self.filme_largura < self.largura_necessaria
+
+
+def calcular_embalagem(pr: PropostaCompleta) -> Embalagem:
+    altura = math.ceil(pr.chapas_por_pilha * pr.pedido.esp)
+    return Embalagem(
+        altura_pilha=altura,
+        filme_largura=LARGURA_FILME,
+        filme_comprimento=pr.comprimento * 2 + altura * 2,
+        fita_transversal=(altura + ALTURA_PALETE + pr.largura) * 2 + FOLGA_FITA,
+        fita_longitudinal=(altura + pr.comprimento) * 2 + FOLGA_FITA,
+        largura_necessaria=pr.largura + altura,
+    )
+
+
 def _embalagem(pg, pr: PropostaCompleta, x: float, y: float):
     pilhas = pr.grade[0] * pr.grade[1]
-    altura_chapas = math.ceil(pr.chapas_por_pilha * pr.pedido.esp)
+    emb = calcular_embalagem(pr)
     linhas = [
         "Embalagem:",
         f"  -  {pilhas} Pilha{'s' if pilhas > 1 else ''} de {pr.chapas_por_pilha} chapas. "
-        f"Altura: {altura_chapas}mm",
+        f"Altura: {_mm(emb.altura_pilha)}mm",
+        "  -  Filme plástico:",
+        f"Largura: {_mm(emb.filme_largura)}mm x Comprimento: {_mm(emb.filme_comprimento)}mm",
         f"  -  Peso máximo da embalagem completa: {math.ceil(pr.peso_por_palete_kg)} kg",
     ]
     for i, linha in enumerate(linhas):
@@ -403,7 +439,7 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     pontos = _isometrica(pg, proposta, area_iso)
     _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 70, area_iso.y0 + 20, 42)
 
-    _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 420)
+    _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 340)
     _revisoes(pg, cb, quando, moldura.x1, moldura.y0)
     _carimbo(pg, proposta, cb, quando,
              pymupdf.Rect(moldura.x1 - 470, moldura.y1 - 170, moldura.x1, moldura.y1), logo)
