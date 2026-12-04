@@ -347,7 +347,7 @@ class PainelProposta(QWidget):
         titulo.setObjectName("rotulo")
         titulo.setToolTip("IA de linguagem do Ollama, rodando neste computador: nada sai do PC")
         lp.addWidget(titulo)
-        # conversa como num aplicativo de mensagens: a pessoa à esquerda, a IA à direita,
+        # conversa como num aplicativo de mensagens: a pessoa à direita, a IA à esquerda,
         # cada uma com o seu balão; o que o programa fez aparece no meio, em cinza
         self.historico_ia = QScrollArea()
         self.historico_ia.setObjectName("conversa")
@@ -656,7 +656,7 @@ class PainelProposta(QWidget):
         return self._cliente_ia
 
     def _escrever(self, quem: str, texto: str) -> None:
-        """Uma fala na conversa: Você = balão à esquerda; IA = balão à direita."""
+        """Uma fala na conversa: Você = balão à direita; IA = balão à esquerda."""
         from PySide6.QtCore import QTimer
 
         self._vazio_ia.hide()
@@ -671,7 +671,7 @@ class PainelProposta(QWidget):
             bloco.addWidget(fala)
         else:
             pessoa = quem == "Você"
-            lado = Qt.AlignmentFlag.AlignLeft if pessoa else Qt.AlignmentFlag.AlignRight
+            lado = Qt.AlignmentFlag.AlignRight if pessoa else Qt.AlignmentFlag.AlignLeft
             nome = QLabel(quem)
             nome.setObjectName("quem")
             bloco.addWidget(nome, 0, lado)
@@ -680,10 +680,10 @@ class PainelProposta(QWidget):
             balao.setWordWrap(True)
             balao.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             linha = QHBoxLayout()
-            if not pessoa:
+            if pessoa:  # quem escreve fica à direita, como nos aplicativos de mensagem
                 linha.addStretch(1)
             linha.addWidget(balao, 4)
-            if pessoa:
+            if not pessoa:
                 linha.addStretch(1)
             bloco.addLayout(linha)
         self._falas.insertLayout(self._falas.count() - 1, bloco)  # antes do espaço do fim

@@ -52,10 +52,10 @@ QScrollArea#conversa {{ background: {t['campo']}; border: 1px solid {t['borda']}
   border-radius: 2px; }}
 QWidget#conversa_dentro {{ background: {t['campo']}; }}
 QLabel#balao_pessoa {{ background: {t['balao_pessoa']}; color: {t['texto']};
-  border: 1px solid {t['borda']}; border-radius: 10px; border-top-left-radius: 2px;
+  border: 1px solid {t['borda']}; border-radius: 10px; border-top-right-radius: 2px;
   padding: 7px 11px; }}
 QLabel#balao_ia {{ background: {t['balao_ia']}; color: {t['texto']};
-  border: 1px solid {t['balao_ia_borda']}; border-radius: 10px; border-top-right-radius: 2px;
+  border: 1px solid {t['balao_ia_borda']}; border-radius: 10px; border-top-left-radius: 2px;
   padding: 7px 11px; }}
 QLabel#quem {{ color: {t['dica']}; font-size: 9pt; }}
 QLabel#fala_programa {{ color: {t['dica']}; font-style: italic; font-size: 10pt; }}
