@@ -169,6 +169,7 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
 
 - [0001 — Rede neural, local e gratuita](docs/decisoes/0001-rede-neural-local-e-gratuita.md)
 - [0002 — Desenhos e dados da empresa ficam fora do GitHub](docs/decisoes/0002-desenhos-da-empresa-fora-do-github.md)
+- [0003 — Dados do pedido entram primeiro pela pessoa; a regressão vem depois](docs/decisoes/0003-entradas-do-pedido-primeiro-pela-pessoa.md)
 
 ## 🗺️ Roteiro
 
