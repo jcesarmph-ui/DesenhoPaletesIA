@@ -83,3 +83,14 @@ def test_mais_de_uma_pilha_cada_uma_com_suas_madeiras():
     pr = propor_palete(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
     assert (pr.largura, pr.comprimento, pr.grade) == (800, 1000, (2, 2))
     assert pr.madeiras_cima == [0, 167.5, 335, 400, 567.5, 735]
+
+
+def test_chapa_maior_que_a_maior_madeira():
+    pr = propor_palete(Pedido(esp=1.0, larg=1610, comp=3500, pedido_kg=1000))
+    assert pr.comprimento == 3000 and "passa 500 mm" in pr.avisos[0]
+    assert pr.madeiras_baixo[0] == 500  # corrente da faixa 2801–3000
+
+
+def test_aviso_da_empilhadeira():
+    pr = propor_palete(Pedido(esp=3.0, larg=1500, comp=3000, pedido_kg=4500))
+    assert any("4000 kg" in a for a in pr.avisos)

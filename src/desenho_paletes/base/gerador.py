@@ -35,6 +35,8 @@ DENSIDADE_MADEIRA = 0.6e-6  # kg/mm³ (0,6 g/cm³)
 DENSIDADE_ACO = 7.85e-6  # kg/mm³ (7,85 g/cm³)
 ALTURA_PALETE = 130.0  # 65 mm × 2 madeiras
 ALTURA_MAXIMA = 420.0  # 400 + 20 mm (regra "Altura máxima do palete")
+MAIOR_MADEIRA = 3000.0  # regra "Madeiras compradas na medida" (800 … 3000 mm)
+EMPILHADEIRA_KG = 4000.0  # regra "Capacidade das empilhadeiras": Toyota e Hyster, 4 t
 
 # Distância para pegar o palete com a corrente: (até este comprimento, distância da ponta)
 CORRENTE = ((700, 75), (900, 100), (1100, 150), (1500, 200), (1800, 300), (2300, 350),
@@ -127,6 +129,16 @@ def propor_palete(p: Pedido) -> Proposta:
     if grade[0] * grade[1] != p.pilhas:
         raise ValueError(f"A grade {grade[0]}×{grade[1]} não dá {p.pilhas} pilhas.")
     largura, comprimento = p.larg * grade[0], p.comp * grade[1]
+    avisos = []
+    # chapa maior que a maior madeira comprada: o palete fica com 3000 e a chapa passa para
+    # fora (6 de 7 desenhos reais com chapa > 3000 mm, ex.: 1610 × 3500 → palete 1610 × 3000)
+    if comprimento > MAIOR_MADEIRA and grade[1] == 1:
+        avisos.append(f"Chapa de {p.comp:.0f} mm: palete com {MAIOR_MADEIRA:.0f} mm (maior "
+                      f"madeira comprada); a chapa passa {p.comp - MAIOR_MADEIRA:.0f} mm.")
+        comprimento = MAIOR_MADEIRA
+    elif comprimento > MAIOR_MADEIRA:
+        avisos.append(f"Palete de {comprimento:.0f} mm passa da maior madeira comprada "
+                      f"({MAIOR_MADEIRA:.0f} mm): mude a grade das pilhas.")
     cima = madeiras_por_coluna(p.larg, grade[0], qtd_madeiras_cima(p.larg))
     ponta = distancia_corrente(comprimento)
     baixo = espalhar(ponta, comprimento - ponta, qtd_madeiras_baixo(comprimento))
@@ -137,10 +149,12 @@ def propor_palete(p: Pedido) -> Proposta:
     chapas = math.ceil(round(carga / peso_chapa / p.pilhas, 9))
     altura = chapas * p.esp + ALTURA_PALETE
 
-    avisos = []
     if altura > ALTURA_MAXIMA:
         avisos.append(f"Altura {altura:.0f} mm passa do máximo de {ALTURA_MAXIMA:.0f} mm: "
                       "dividir em mais paletes.")
+    if carga + peso > EMPILHADEIRA_KG:
+        avisos.append(f"Palete de {carga + peso:.0f} kg passa de {EMPILHADEIRA_KG:.0f} kg "
+                      "(Toyota e Hyster): só a Yale (5 t) levanta, ou divida em mais paletes.")
     return Proposta(round(largura, 1), round(comprimento, 1), grade, cima, baixo,
                     round(peso, 1), round(carga + peso, 1), chapas, round(altura, 1), avisos)
 
