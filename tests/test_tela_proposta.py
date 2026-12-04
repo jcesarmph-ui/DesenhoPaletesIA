@@ -243,3 +243,17 @@ def test_conversa_com_ollama_fora_do_ar(painel):
     assert painel.status_ia.text() == "✖ O Ollama não está rodando"
     assert painel.status_ia.objectName() == "erro" and painel.botao_ia.isEnabled()
     assert painel._conversa == []  # dá para mandar de novo
+
+
+def test_numero_sai_do_produto_e_vai_para_a_pasta_do_cliente(painel, tmp_path):
+    from desenho_paletes.servicos.pasta_marcenaria import raiz
+
+    painel._pasta_dados = tmp_path
+    for k, v in dict(esp="1,90", larg="1200", comp="2242", pedido_kg="1000").items():
+        painel.campos[k].setText(v)
+    painel.calcular()
+    painel.campos_carimbo["produto"].textEdited.emit("30-1570")
+    assert painel.campos_carimbo["numero"].text() == "50-30-1570"
+    painel.campos_carimbo["aprovador"].setText("Fulano")
+    destino = painel.gerar_desenho()
+    assert destino == raiz(tmp_path) / "50-30-XXXX" / "50-30-1570.pdf" and destino.exists()

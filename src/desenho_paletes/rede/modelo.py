@@ -123,7 +123,9 @@ def amostra_da_linha(linha: dict) -> Amostra | None:
     codigo = re.search(r"(\d{2})-(\d{3,4})", linha.get("arquivo", ""))
     item = f"{codigo.group(1)}-{int(codigo.group(2))}" if codigo else linha.get("arquivo", "")
     tem = int(str(linha["tem_reforco"]) == "1")
-    padrao = padrao_do_reforco(linha.get("reforcos", ""), largura, cima, baixo) if tem else ""
+    # aprovado guarda o padrão escolhido; desenho real: reconhecido pelas peças
+    padrao = (linha.get("padrao") or padrao_do_reforco(linha.get("reforcos", ""), largura,
+                                                       cima, baixo)) if tem else ""
     return Amostra(largura, comprimento, _numero(linha["esp"]), _numero(linha["pedido_kg"]),
                    cima, baixo, tem, item, padrao)
 

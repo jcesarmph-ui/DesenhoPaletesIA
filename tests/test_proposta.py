@@ -70,7 +70,8 @@ def test_ajustes_da_pessoa():
         return sum(q * c for q, c, t in pr.lista if t == "reforco")
 
     gastos = [gasto(propor(um, RedeFalsa(), Ajustes(reforco=r))) for r in (-2, -1, 0, 1, 2)]
-    assert gastos == sorted(gastos) and len(set(gastos)) == 5
+    # (o "+2" pode já estar no topo: toco que quase fecha o vão vira peça inteira e repete)
+    assert gastos == sorted(gastos) and len(set(gastos[:4])) == 4
     assert propor(um, RedeFalsa(), Ajustes(reforco=-20)).padrao_reforco == ""
     assert Ajustes(madeiras=1, reforco=-1, juntas=True).texto() == (
         "madeiras +1; reforço -1; duas juntas entre pilhas")
@@ -87,3 +88,15 @@ def test_dois_tocos_que_quase_fecham_o_vao_viram_um_so():
     xs = [0, 600, 1200]
     pecas = _reforcos_da_fileira(xs, 100, "0|2|120")
     assert [p.largura for p in pecas] == [120, 120, 120, 120]
+
+
+def test_um_toco_que_quase_fecha_o_vao_vira_um_so():
+    """1 toco de 240 em vão de 313 (sobra 73 < meio toco): UM reforço de 313. Toco de 150 em
+    vão de ~250 (o padrão de 90% dos desenhos reais) continua toco."""
+    from desenho_paletes.servicos.proposta import _reforcos_da_fileira
+
+    xs = [0, 378.3, 756.7, 1135]  # vãos de 313,3
+    assert [round(p.largura, 1) for p in _reforcos_da_fileira(xs, 100, "0|1|240")] == [
+        313.3, 313.3]
+    xs = [0, 315, 630, 945]  # vãos de 250
+    assert [p.largura for p in _reforcos_da_fileira(xs, 100, "0|1|150")] == [150, 150]

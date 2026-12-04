@@ -28,7 +28,8 @@ ARQUIVO = "aprovados.csv"
 MODELO = "modelo_palete.joblib"
 BASE = "exemplos.csv"
 PESO_APROVADO = 5
-COLUNAS_APROVADO = [*COLUNAS, "quando", "quem", "ajustes"]
+# "padrao": o padrão de reforço escolhido (o toco que vira peça inteira esconde o padrão)
+COLUNAS_APROVADO = [*COLUNAS, "quando", "quem", "ajustes", "padrao"]
 
 
 def _pecas(lista: list[tuple[int, float]]) -> str:
@@ -55,6 +56,7 @@ def linha_da_proposta(pr: PropostaCompleta, arquivo: str, quem: str = "") -> dic
         "conferir": "",
         "quando": datetime.now().strftime("%d/%m/%Y %H:%M"), "quem": quem,
         "ajustes": pr.ajustes.texto(),
+        "padrao": pr.padrao_reforco if reforcos else "",
     }
 
 

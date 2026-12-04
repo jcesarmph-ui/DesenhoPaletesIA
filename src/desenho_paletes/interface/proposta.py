@@ -306,8 +306,8 @@ class PainelProposta(QWidget):
         carimbo.setVerticalSpacing(4)
         self.campos_carimbo: dict[str, QLineEdit] = {}
         for i, (chave, rotulo, dica) in enumerate((
-            ("numero", "Nº do desenho", "ex.: 50-99-1124"),
             ("produto", "Nº do produto", "ex.: 99-1124 (BLK000087)"),
+            ("numero", "Nº do desenho", "50- + código do item (sai sozinho)"),
             ("aprovador", "Aprovado por", "nome de quem aprovou a proposta"),
             ("descricao", "Descrição da revisão", "Emissão inicial"),
         )):
@@ -318,6 +318,9 @@ class PainelProposta(QWidget):
             carimbo.addWidget(r, i, 0)
             carimbo.addWidget(campo, i, 1)
             self.campos_carimbo[chave] = campo
+        # nº do desenho = "50-" + código do item (regra do usuário): sai sozinho do produto
+        self._numero_automatico = ""
+        self.campos_carimbo["produto"].textEdited.connect(self._numero_pelo_produto)
         lado.addLayout(carimbo)
         linha_pdf = QHBoxLayout()
         self.botao_pdf = QPushButton("GERAR DESENHO")
@@ -605,6 +608,15 @@ class PainelProposta(QWidget):
         self.campos_carimbo["descricao"].clear()
 
     # ---------- PDF (GERAR DESENHO) ----------
+    def _numero_pelo_produto(self, texto: str) -> None:
+        from desenho_paletes.servicos.pasta_marcenaria import numero_do_desenho
+
+        campo = self.campos_carimbo["numero"]
+        if campo.text().strip() not in ("", self._numero_automatico):
+            return  # a pessoa escreveu outro número: respeita
+        self._numero_automatico = numero_do_desenho(texto) or ""
+        campo.setText(self._numero_automatico)
+
     def gerar_desenho(self, pasta: Path | None = None) -> Path | None:
         """Gera o PDF igual aos desenhos da empresa na pasta de desenhos, com ✔ / ✖ ao lado."""
 
@@ -637,9 +649,15 @@ class PainelProposta(QWidget):
                 pr = self.proposta
                 # palete fechado: o desenho do exemplo de carga fechada que mais se encaixa
                 sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura)
-                destino = gerar_pdf(
-                    pr, (pasta or self._pasta_desenhos()) / nome_do_arquivo(dados["numero"], letra),
-                    cb, raiz / "logo_mg_escuro.png", sug.desenho)
+                from desenho_paletes.servicos import pasta_marcenaria as marcenaria
+
+                # pasta do cliente na pasta da marcenaria (em teste: cópia em dados/)
+                onde = pasta or marcenaria.pasta_do_cliente(marcenaria.raiz(raiz),
+                                                            dados["numero"])
+                destino = gerar_pdf(pr, onde / nome_do_arquivo(dados["numero"], letra), cb,
+                                    raiz / "logo_mg_escuro.png", sug.desenho)
+                # a revisão anterior vai para OBSOLETO, como nas pastas da empresa
+                movidos = marcenaria.mover_anteriores(onde, dados["numero"], letra)
                 # aprovado: a embalagem dele entra no "banco" para os próximos
                 fechamento.registrar_aprovada(raiz, pr.comprimento, pr.largura, sug,
                                               destino.stem)
@@ -649,8 +667,10 @@ class PainelProposta(QWidget):
                 destino = None
             else:
                 self.resultado_pdf.setObjectName("ok")
-                self.resultado_pdf.setText(f"✔ Desenho gerado: {destino.name}"
-                                           + self._aprender(destino.stem))
+                self.resultado_pdf.setText(
+                    f"✔ Desenho gerado: {destino.parent.name}/{destino.name}"
+                    + (f" (anterior em {marcenaria.OBSOLETO})" if movidos else "")
+                    + self._aprender(destino.stem))
                 self.resultado_pdf.setToolTip(str(destino))
         _mostrar_resultado(self.resultado_pdf)
         return destino
