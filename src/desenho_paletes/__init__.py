@@ -4,4 +4,4 @@ A versão segue o versionamento semântico (MAIOR.MENOR.CORREÇÃO) e fica só a
 `pyproject.toml` lê daqui. Em desenvolvimento: 0.MENOR, com MENOR = etapa do roteiro.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"

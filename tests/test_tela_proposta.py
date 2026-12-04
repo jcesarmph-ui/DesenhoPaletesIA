@@ -47,3 +47,15 @@ def test_erro_de_digitacao_aparece_em_vermelho(painel):
     assert not painel.erro.isHidden()
     assert "Espessura" in painel.erro.text()
     assert painel.proposta is None
+
+
+def test_salvar_dxf_mostra_ok_e_erro(painel, tmp_path):
+    assert not painel.botao_dxf.isEnabled()  # sem proposta, nada para salvar
+    _preencher(painel, esp="1,0", larg="1000", comp="2000", pedido_kg="1000")
+    painel.calcular()
+    assert painel.botao_dxf.isEnabled()
+    destino = tmp_path / "saida" / "palete.dxf"
+    assert painel.salvar_dxf(destino) and destino.exists()
+    assert painel.resultado_dxf.text().startswith("✔")
+    assert not painel.salvar_dxf(tmp_path)  # uma pasta não é arquivo: não salva
+    assert painel.resultado_dxf.text().startswith("✖")

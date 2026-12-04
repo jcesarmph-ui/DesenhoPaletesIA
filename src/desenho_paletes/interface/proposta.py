@@ -12,6 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
+    QFileDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -198,6 +199,17 @@ class PainelProposta(QWidget):
         self.aviso.hide()
         lado.addWidget(self.aviso)
         lado.addStretch(1)
+        linha_salvar = QHBoxLayout()
+        self.botao_dxf = QPushButton("Salvar DXF para o ZWCAD")
+        self.botao_dxf.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_dxf.setEnabled(False)  # só depois de ter proposta
+        self.botao_dxf.clicked.connect(self._escolher_e_salvar)
+        linha_salvar.addWidget(self.botao_dxf)
+        self.resultado_dxf = QLabel()
+        self.resultado_dxf.setWordWrap(True)
+        self.resultado_dxf.hide()
+        linha_salvar.addWidget(self.resultado_dxf, 1)
+        lado.addLayout(linha_salvar)
         lr.addLayout(lado, 40)
         corpo.addWidget(resultado, 70)
         self._mostrar_origem()
@@ -258,3 +270,40 @@ class PainelProposta(QWidget):
         else:
             self.aviso.hide()
         self.desenho.mostrar(pr)
+        self.botao_dxf.setEnabled(True)
+        self.resultado_dxf.hide()
+
+    # ---------- DXF ----------
+    def _pasta_desenhos(self) -> Path:
+        return (self._pasta_dados or Path.cwd()) / "desenhos_gerados"
+
+    def _escolher_e_salvar(self) -> None:
+        pr = self.proposta
+        if not pr:
+            return
+        sugestao = self._pasta_desenhos() / (
+            f"palete_{pr.largura:.0f}x{pr.comprimento:.0f}_{pr.pedido.pedido_kg:.0f}kg.dxf")
+        caminho, _ = QFileDialog.getSaveFileName(
+            self, "Salvar desenho do palete", str(sugestao), "Desenho DXF (*.dxf)")
+        if caminho:
+            self.salvar_dxf(Path(caminho))
+
+    def salvar_dxf(self, caminho: Path) -> bool:
+        """Grava o DXF e mostra ✔ verde (salvou) ou ✖ vermelho (não salvou) ao lado do botão."""
+        try:
+            from desenho_paletes.desenho.gerar_dxf import gerar_dxf
+
+            gerar_dxf(self.proposta, caminho)
+        except Exception as erro:  # disco cheio, pasta sem permissão, arquivo aberto…
+            self.resultado_dxf.setObjectName("erro")
+            self.resultado_dxf.setText(f"✖ Não salvou: {erro}")
+            ok = False
+        else:
+            self.resultado_dxf.setObjectName("ok")
+            self.resultado_dxf.setText(f"✔ Salvo: {caminho.name}")
+            self.resultado_dxf.setToolTip(str(caminho))
+            ok = True
+        self.resultado_dxf.style().unpolish(self.resultado_dxf)
+        self.resultado_dxf.style().polish(self.resultado_dxf)
+        self.resultado_dxf.show()
+        return ok
