@@ -16,7 +16,7 @@ Nada aqui conhece a tela.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -53,6 +53,9 @@ class Carimbo:
     revisao: str = "A"
     descricao_revisao: str = "Emissão inicial"
     material: str = "Madeira - Pinus 65 x 65 com cava"
+    # revisões que já existiam (desenho corrigido): objetos com letra, descricao, data,
+    # desenhista, aprovador — ver servicos/revisao.py
+    anteriores: list = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- ajudantes de desenho
@@ -265,16 +268,24 @@ def _embalagem(pg, pr: PropostaCompleta, x: float, y: float):
 
 
 def _revisoes(pg, cb: Carimbo, quando: str, direita: float, topo: float):
+    """Tabela de revisões: as que já existiam (desenho corrigido) e a desta emissão."""
     larguras = (28, 150, 48, 45, 50)
     x = direita - sum(larguras)
-    titulos = ("Rev.", "Descrição", "Data", "Des.", "Aprov.")
-    valores = (cb.revisao, cb.descricao_revisao, quando, cb.desenhista, cb.aprovador)
-    for linha, textos, fonte, tam in ((0, titulos, FONTE, 9), (1, valores, ITALICO, 7.5)):
+    linhas = [(("Rev.", "Descrição", "Data", "Des.", "Aprov."), FONTE, 9)]
+    linhas += [((r.letra, r.descricao, r.data, r.desenhista, r.aprovador), ITALICO, 7.5)
+               for r in cb.anteriores]
+    linhas.append(((cb.revisao, cb.descricao_revisao, quando, cb.desenhista, cb.aprovador),
+                   ITALICO, 7.5))
+    for i, (textos, fonte, tam) in enumerate(linhas):
         cx = x
         for w, t in zip(larguras, textos, strict=True):
-            r = pymupdf.Rect(cx, topo + linha * 16, cx + w, topo + (linha + 1) * 16)
+            r = pymupdf.Rect(cx, topo + i * 16, cx + w, topo + (i + 1) * 16)
             pg.draw_rect(r, color=PRETO, width=0.6)
-            _texto(pg, r.x0 + w / 2, r.y1 - 4.5, t, tam, fonte, "centro")
+            caber = tam  # texto comprido diminui para caber na célula
+            while caber > 4.5 and pymupdf.get_text_length(t, fontname=fonte,
+                                                          fontsize=caber) > w - 4:
+                caber -= 0.5
+            _texto(pg, r.x0 + w / 2, r.y1 - 4.5, t, caber, fonte, "centro")
             cx += w
 
 

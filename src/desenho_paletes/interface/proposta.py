@@ -126,6 +126,7 @@ class PainelProposta(QWidget):
             except Exception:  # rede antiga ou corrompida: segue só com as regras
                 self._modelo = None
         self.proposta: PropostaCompleta | None = None
+        self._existente = None  # desenho sendo corrigido (servicos.revisao.DesenhoExistente)
         self._montar(tema)
 
     # ---------- montagem ----------
@@ -136,6 +137,25 @@ class PainelProposta(QWidget):
 
         pedido = QGroupBox("Pedido")
         lp = QVBoxLayout(pedido)
+        linha_rev = QHBoxLayout()
+        self.botao_corrigir = QPushButton("Corrigir palete existente")
+        self.botao_corrigir.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_corrigir.setToolTip("Abrir um desenho já feito, trocar as medidas do item "
+                                       "e gerar a próxima revisão")
+        self.botao_corrigir.clicked.connect(self._escolher_existente)
+        linha_rev.addWidget(self.botao_corrigir, 1)
+        self.botao_novo = QPushButton("Palete novo")
+        self.botao_novo.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_novo.setToolTip("Sair da correção e fazer um palete novo (revisão A)")
+        self.botao_novo.clicked.connect(self.palete_novo)
+        self.botao_novo.hide()
+        linha_rev.addWidget(self.botao_novo)
+        lp.addLayout(linha_rev)
+        self.info_revisao = QLabel()
+        self.info_revisao.setObjectName("aviso")
+        self.info_revisao.setWordWrap(True)
+        self.info_revisao.hide()  # só ocupa lugar quando tem texto
+        lp.addWidget(self.info_revisao)
         self.campos: dict[str, QLineEdit] = {}
         for chave, rotulo, dica, _ in CAMPOS:
             r = QLabel(rotulo.upper())
@@ -208,6 +228,7 @@ class PainelProposta(QWidget):
             ("numero", "Nº do desenho", "ex.: 50-99-1124"),
             ("produto", "Nº do produto", "ex.: 99-1124 (BLK000087)"),
             ("aprovador", "Aprovado por", "nome de quem aprovou a proposta"),
+            ("descricao", "Descrição da revisão", "Emissão inicial"),
         )):
             r = QLabel(rotulo.upper())
             r.setObjectName("rotulo")
@@ -337,6 +358,56 @@ class PainelProposta(QWidget):
         _mostrar_resultado(self.resultado_dxf)
         return ok
 
+    # ---------- corrigir palete existente (revisão) ----------
+    def _escolher_existente(self) -> None:
+        inicio = (self._pasta_dados or Path.cwd()) / "Desenhos de paletes"
+        caminho, _ = QFileDialog.getOpenFileName(
+            self, "Desenho a corrigir", str(inicio if inicio.exists() else Path.cwd()),
+            "Desenho PDF (*.pdf)")
+        if caminho:
+            self.abrir_para_corrigir(Path(caminho))
+
+    def abrir_para_corrigir(self, pdf: Path, ocr=None) -> bool:
+        """Lê o desenho (número, revisão, medidas e tabela de revisões) e prepara a correção."""
+        from PySide6.QtWidgets import QApplication
+
+        from desenho_paletes.servicos.revisao import abrir_existente
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # o OCR leva uns segundos
+        try:
+            ex = abrir_existente(pdf, ocr)
+        except Exception as erro:
+            self.erro.setText(f"Não deu para abrir o desenho: {erro}")
+            self.erro.show()
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._existente = ex
+        self.erro.hide()
+        if ex.item:
+            for chave, valor in zip(("esp", "larg", "comp"), ex.item, strict=True):
+                self.campos[chave].setText(_mm(valor))
+        if ex.pedido_kg:
+            self.campos["pedido_kg"].setText(str(ex.pedido_kg))
+        self.campos_carimbo["numero"].setText(ex.numero)
+        self.campos_carimbo["descricao"].setText("Adequado conforme novas dimensões")
+        antes = (f"{_mm(ex.item[0])} x {_mm(ex.item[1])} x {_mm(ex.item[2])}"
+                 if ex.item else "medida não lida")
+        self.info_revisao.setText(
+            f"Corrigindo {ex.numero} rev {ex.revisao} ({antes}) → vai sair a rev "
+            f"{ex.proxima}. Digite as novas medidas e clique em PROPOR PALETE.")
+        self.info_revisao.show()
+        self.botao_novo.show()
+        self.campos["esp"].setFocus()
+        return True
+
+    def palete_novo(self) -> None:
+        self._existente = None
+        self.info_revisao.hide()
+        self.botao_novo.hide()
+        self.campos_carimbo["numero"].clear()
+        self.campos_carimbo["descricao"].clear()
+
     # ---------- PDF (GERAR DESENHO) ----------
     def gerar_desenho(self, pasta: Path | None = None) -> Path | None:
         """Gera o PDF igual aos desenhos da empresa na pasta de desenhos, com ✔ / ✖ ao lado."""
@@ -355,12 +426,21 @@ class PainelProposta(QWidget):
             self.resultado_pdf.setText("✖ Falta preencher: " + ", ".join(faltando))
         else:
             try:
+                from desenho_paletes.servicos.revisao import nome_do_arquivo
+
+                ex = self._existente
+                letra = ex.proxima if ex else "A"
+                descricao = dados["descricao"] or (
+                    "Adequado conforme novas dimensões" if ex else "Emissão inicial")
                 cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
-                             desenhista=getpass.getuser(), aprovador=dados["aprovador"])
+                             desenhista=getpass.getuser(), aprovador=dados["aprovador"],
+                             revisao=letra, descricao_revisao=descricao,
+                             anteriores=list(ex.revisoes) if ex else [])
                 logo = (self._pasta_dados or Path.cwd()) / "logo_mg_escuro.png"
-                destino = gerar_pdf(self.proposta,
-                                    (pasta or self._pasta_desenhos()) / f"{dados['numero']}.pdf",
-                                    cb, logo)
+                destino = gerar_pdf(
+                    self.proposta,
+                    (pasta or self._pasta_desenhos()) / nome_do_arquivo(dados["numero"], letra),
+                    cb, logo)
             except Exception as erro:  # pasta sem permissão, PDF aberto no leitor…
                 self.resultado_pdf.setObjectName("erro")
                 self.resultado_pdf.setText(f"✖ Não gerou: {erro}")

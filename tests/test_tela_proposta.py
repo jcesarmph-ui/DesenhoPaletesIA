@@ -78,3 +78,24 @@ def test_gerar_desenho_pdf(painel, tmp_path):
     for esperado in ("50-99-0001", "Fulano", "3 PEÇAS COM 2242mm", "1,90 x 1200 x 2242",
                      "Madeira - Pinus 65 x 65 com cava", "Embalagem:"):
         assert esperado in texto
+
+
+def test_corrigir_palete_existente(painel, tmp_path):
+    from desenho_paletes.base.gerador import Pedido
+    from desenho_paletes.desenho.gerar_pdf import Carimbo, gerar_pdf
+    from desenho_paletes.servicos.proposta import propor
+
+    antigo = gerar_pdf(propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000)),
+                       tmp_path / "50-99-0002.pdf", Carimbo(numero="50-99-0002"))
+    assert painel.abrir_para_corrigir(antigo)
+    assert numero_br(painel.campos["comp"].text()) == 2000  # aparece "2.000"
+    assert painel.campos_carimbo["numero"].text() == "50-99-0002"
+    assert "rev B" in painel.info_revisao.text()
+    painel.campos["comp"].setText("2150")  # a dimensão do item mudou
+    painel.campos["pedido_kg"].setText("1000")
+    painel.calcular()
+    painel.campos_carimbo["aprovador"].setText("Beltrano")
+    destino = painel.gerar_desenho(tmp_path / "saida")
+    assert destino.name == "50-99-0002 rev B.pdf"
+    painel.palete_novo()
+    assert painel.info_revisao.isHidden() and painel.campos_carimbo["numero"].text() == ""
