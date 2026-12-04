@@ -150,6 +150,29 @@ feita no uso alimenta os dois lados — vira regra e vira exemplo para o próxim
 | Gerador de exemplos fictícios | Casos de teste, sem nenhum dado real |
 </details>
 
+## 🔁 Ciclo de aprendizado
+
+```mermaid
+flowchart LR
+    P[Proposta] --> A{Pessoa avalia}
+    A -- "precisa mais apoio" --> M["+ madeira / + reforço / duas juntas"]
+    A -- "reforçado demais" --> N["− madeira / − reforço"]
+    M --> P
+    N --> P
+    A -- "GERAR DESENHO" --> X[(Palete aprovado vira exemplo)]
+    X -- "retreino em segundos" --> R[Rede neural]
+    R --> P
+```
+
+- **+ reforço** troca o reforço pelo próximo padrão que gasta **mais madeira** naquele palete;
+  **− reforço**, pelo que gasta menos — nunca mais madeira que o necessário.
+- **Várias pilhas lado a lado**: o padrão é **uma madeira no meio, centrada na divisa** entre as
+  pilhas (como nos desenhos da empresa); quando não aguenta, **duas madeiras juntas**.
+- Cada palete aprovado entra na base com os ajustes feitos e conta mais que um desenho antigo
+  no retreino: é a decisão mais nova, conferida por uma pessoa.
+- Chapa maior que a maior madeira comprada (3000 mm): o palete fica com 3000 mm e a chapa,
+  **centralizada**, passa a mesma medida para cada lado.
+
 ## 🛠️ Tecnologias
 
 | Tecnologia | Aplicação no projeto |
@@ -170,16 +193,20 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
 - [0001 — Rede neural, local e gratuita](docs/decisoes/0001-rede-neural-local-e-gratuita.md)
 - [0002 — Desenhos e dados da empresa ficam fora do GitHub](docs/decisoes/0002-desenhos-da-empresa-fora-do-github.md)
 - [0003 — Dados do pedido entram primeiro pela pessoa; a regressão vem depois](docs/decisoes/0003-entradas-do-pedido-primeiro-pela-pessoa.md)
+- [0004 — Rede neural MLP que corrige as regras escritas](docs/decisoes/0004-rede-neural-mlp-corrigindo-as-regras.md)
+- [0005 — Ciclo de aprendizado: ajustes na proposta e retreino a cada aprovação](docs/decisoes/0005-ciclo-de-aprendizado-com-ajustes.md)
 
 ## 🗺️ Roteiro
 
 - [x] **Etapa 0** — Fundação (projeto, testes, decisões)
 - [x] **Etapa 1** — Ler os desenhos existentes: o leitor extrai carimbo, dimensão do item e cotas do palete e gera um inventário; só os desenhos completos entram no aprendizado
 - [x] **Etapa 2** — Manual vivo de regras: cada regra guarda o quê, o porquê, a origem, a versão e quem salvou; conflito de edição avisado e Lixeira com restauração
-- [ ] **Etapa 3** — Base de exemplos (reais + fictícios): leitor da lista de peças por OCR local já pronto; falta montar a base
-- [ ] **Etapa 4** — Rede neural que propõe o palete (medida de acerto treino × teste)
-- [ ] **Etapa 5** — Gerar o desenho para o CAD
-- [ ] **Etapa 6** — Conversa e aprendizado com o uso
+- [x] **Etapa 3** — Base de exemplos: lista de peças lida por OCR local + desenhos do CAD lidos pela geometria; gerador de exemplos fictícios pelas regras (linha de base)
+- [x] **Etapa 4** — Rede neural que propõe o nº de madeiras e o padrão do reforço, medida em validação cruzada separada por item (reforço: 54% das regras → 84% da rede)
+- [x] **Etapa 5** — Gerar o desenho: DXF para o CAD e PDF A3 no formato dos desenhos da empresa, com revisão de palete existente
+- [ ] **Etapa 6** — Aprendizado com o uso
+  - [x] Ajustes na proposta (+/− madeira, +/− reforço, duas madeiras juntas entre pilhas) e retreino a cada desenho aprovado
+  - [ ] Registro de lições (palete que quebrou) e conversa com IA de linguagem local
 
 ---
 

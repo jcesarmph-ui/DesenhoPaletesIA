@@ -81,6 +81,19 @@ def qtd_madeiras_cima(largura: float) -> int:
     return 4 if largura < 1400 else 5
 
 
+PILHA_ESTREITA = 450.0  # mm
+
+
+def qtd_madeiras_por_pilha(larg_pilha: float) -> int:
+    """Madeiras de cima de cada pilha quando há várias lado a lado.
+
+    Pilha estreita (até 450 mm) leva só as das bordas (2): nos desenhos reais com 2 pilhas
+    de até 450 mm, o mais comum (20 de 39) é 3 madeiras no total — borda, meio, borda.
+    Mais larga: a mesma regra de uma pilha só (`qtd_madeiras_cima`).
+    """
+    return 2 if larg_pilha <= PILHA_ESTREITA else qtd_madeiras_cima(larg_pilha)
+
+
 def qtd_madeiras_baixo(comprimento: float) -> int:
     return 4 if comprimento >= 2500 else 3
 
@@ -111,15 +124,38 @@ def escolher_grade(larg: float, comp: float, pilhas: int) -> tuple[int, int]:
     return min(opcoes, key=desproporcao)
 
 
-def madeiras_por_coluna(larg_pilha: float, colunas: int, por_pilha: int) -> list[float]:
-    """Madeiras de cima (verticais) de cada coluna de pilhas, como paletes lado a lado.
+def madeiras_por_coluna(larg_pilha: float, colunas: int, por_pilha: int,
+                        juntas: bool = False) -> list[float]:
+    """Madeiras de cima (verticais) quando há mais de uma coluna de pilhas.
 
-    O material apoia nas madeiras de cima; cada pilha precisa de uma madeira em cada borda.
-    Entre duas colunas ficam duas madeiras juntas (regra do usuário, 2026-12-04):
-    2 colunas de 400 com 3 por pilha → [0, 167.5, 335, 400, 567.5, 735].
+    O material apoia nas madeiras de cima; cada pilha precisa de madeira nas duas bordas.
+    Padrão (usuário, 2026-12-04, igual aos desenhos reais): **uma madeira no meio, centrada na
+    divisa** entre duas pilhas, servindo às duas — 2 colunas de 365 com 2 por pilha →
+    [0, 332.5, 665]. Quando não aguenta, `juntas=True` põe **duas madeiras juntas** (uma de
+    cada pilha): 2 colunas de 400 com 3 por pilha → [0, 167.5, 335, 400, 567.5, 735].
     """
-    return [x for c in range(colunas)
-            for x in espalhar(c * larg_pilha, (c + 1) * larg_pilha, por_pilha)]
+    grupos = grupos_por_pilha(larg_pilha, colunas, por_pilha, juntas)
+    return sorted({x for g in grupos for x in g})
+
+
+def grupos_por_pilha(larg_pilha: float, colunas: int, por_pilha: int,
+                     juntas: bool = False) -> list[list[float]]:
+    """As madeiras de cima de cada coluna de pilhas (a madeira do meio entra nas duas).
+
+    Serve para pôr o reforço dentro de cada pilha, nos vãos entre as madeiras dela.
+    """
+    por_pilha = max(por_pilha, 2)
+    if juntas or colunas == 1:
+        return [espalhar(c * larg_pilha, (c + 1) * larg_pilha, por_pilha)
+                for c in range(colunas)]
+    total = larg_pilha * colunas
+    passo = larg_pilha / (por_pilha - 1)
+
+    def borda(centro: float) -> float:  # a madeira da ponta fica toda dentro do palete
+        return round(min(max(centro - LARGURA_MADEIRA / 2, 0), total - LARGURA_MADEIRA), 3)
+
+    return [[borda(c * larg_pilha + i * passo) for i in range(por_pilha)]
+            for c in range(colunas)]
 
 
 def propor_palete(p: Pedido) -> Proposta:
@@ -131,15 +167,19 @@ def propor_palete(p: Pedido) -> Proposta:
     largura, comprimento = p.larg * grade[0], p.comp * grade[1]
     avisos = []
     # chapa maior que a maior madeira comprada: o palete fica com 3000 e a chapa passa para
-    # fora (6 de 7 desenhos reais com chapa > 3000 mm, ex.: 1610 × 3500 → palete 1610 × 3000)
+    # fora, CENTRALIZADA — mesma sobra nas duas pontas (usuário, 2026-12-04; 6 de 7 desenhos
+    # reais com chapa > 3000 mm, ex.: 1610 × 3500 → palete 1610 × 3000, 250 mm de cada lado)
     if comprimento > MAIOR_MADEIRA and grade[1] == 1:
+        sobra = (p.comp - MAIOR_MADEIRA) / 2
         avisos.append(f"Chapa de {p.comp:.0f} mm: palete com {MAIOR_MADEIRA:.0f} mm (maior "
-                      f"madeira comprada); a chapa passa {p.comp - MAIOR_MADEIRA:.0f} mm.")
+                      f"madeira comprada); a chapa fica centralizada e passa {sobra:g} mm "
+                      "de cada lado.")
         comprimento = MAIOR_MADEIRA
     elif comprimento > MAIOR_MADEIRA:
         avisos.append(f"Palete de {comprimento:.0f} mm passa da maior madeira comprada "
                       f"({MAIOR_MADEIRA:.0f} mm): mude a grade das pilhas.")
-    cima = madeiras_por_coluna(p.larg, grade[0], qtd_madeiras_cima(p.larg))
+    cima = madeiras_por_coluna(p.larg, grade[0], qtd_madeiras_cima(p.larg)
+                               if grade[0] == 1 else qtd_madeiras_por_pilha(p.larg))
     ponta = distancia_corrente(comprimento)
     baixo = espalhar(ponta, comprimento - ponta, qtd_madeiras_baixo(comprimento))
     peso = peso_palete([comprimento] * len(cima) + [largura] * len(baixo))

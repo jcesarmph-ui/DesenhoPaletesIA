@@ -256,6 +256,8 @@ class ModeloPalete:
         padrao = ""
         if chance >= 0.5 and "padrao" in self.redes:
             padrao = str(self.redes["padrao"].predict(x)[0])
+        elif chance >= 0.5:  # só um padrão nos exemplos: é ele (não há o que escolher)
+            padrao = self.redes.get("padrao_unico", "")
         return {
             "madeiras_cima": cima,
             "madeiras_baixo": baixo,
@@ -272,9 +274,12 @@ def treinar(amostras: list[Amostra], semente: int = 0) -> ModeloPalete:
         for alvo in ALVOS
     }
     com = _com_padrao(amostras)
-    if len({a.padrao for a in com}) >= 2:
+    padroes = {a.padrao for a in com}
+    if len(padroes) >= 2:
         redes["padrao"] = _nova_rede("padrao", semente).fit(
             _matriz(com), np.array([a.padrao for a in com]))
+    elif padroes:
+        redes["padrao_unico"] = padroes.pop()
     return ModeloPalete(redes)
 
 

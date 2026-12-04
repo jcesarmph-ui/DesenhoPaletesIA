@@ -56,6 +56,8 @@ QPushButton {{ background: transparent; color: {t['texto']}; border: 1px solid {
   border-radius: 2px; padding: 8px 14px; }}
 QPushButton:hover {{ border: 1px solid {t['destaque']}; background: {t['selecao']}; }}
 QPushButton:pressed {{ padding-top: 10px; padding-bottom: 6px; }}
+QPushButton:checked {{ background: {t['selecao']}; color: {t['destaque']};
+  border: 2px solid {t['destaque']}; font-weight: bold; }}
 QPushButton:disabled {{ color: {t['dica']}; border: 1px solid {t['dica']}; }}
 QPushButton#principal {{ background: {BOTAO_PRINCIPAL}; color: #ffffff; border: none;
   font-size: 16pt; font-weight: bold; padding: 10px 22px; }}

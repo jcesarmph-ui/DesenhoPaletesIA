@@ -36,5 +36,5 @@ def test_pdf_a3_com_carimbo_e_pecas(tmp_path):
 def test_pdf_quatro_pilhas(tmp_path):
     pr = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
     texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf"))[0].get_text()
-    assert "6 PEÇAS COM 1000mm" in texto and "4 Pilhas de" in texto
-    assert {"232,5", "400", "465", "800"} <= set(texto.split())
+    assert "3 PEÇAS COM 1000mm" in texto and "4 Pilhas de" in texto
+    assert {"432,5", "800"} <= set(texto.split())  # madeira do meio

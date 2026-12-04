@@ -99,3 +99,34 @@ def test_corrigir_palete_existente(painel, tmp_path):
     assert destino.name == "50-99-0002 rev B.pdf"
     painel.palete_novo()
     assert painel.info_revisao.isHidden() and painel.campos_carimbo["numero"].text() == ""
+
+
+def test_botoes_de_ajuste(painel):
+    assert not painel.botoes_ajuste["mais_madeira"].isEnabled()  # sem proposta
+    _preencher(painel, esp="1,0", larg="400", comp="500", pedido_kg="800", pilhas="4")
+    painel.calcular()
+    assert not painel.botao_juntas.isHidden()  # 2 colunas de pilhas
+    assert "3 × 1.000 mm — madeira de cima" in painel.lista.text()  # uma no meio
+    painel.botao_juntas.setChecked(True)
+    assert "4 × 1.000 mm — madeira de cima" in painel.lista.text()
+    painel.botoes_ajuste["mais_reforco"].click()
+    assert "reforço" in painel.lista.text()
+    assert "duas juntas" in painel.info_ajustes.text()
+    painel.botoes_ajuste["menos_reforco"].click()
+    assert "reforço —" not in painel.lista.text()
+    painel.calcular()  # PROPOR PALETE de novo: começa sem ajustes
+    assert painel.info_ajustes.isHidden() and not painel.botao_juntas.isChecked()
+
+
+def test_gerar_desenho_guarda_o_aprovado(painel, tmp_path):
+    from desenho_paletes.servicos.aprendizado import ler_aprovados
+
+    _preencher(painel, esp="1,0", larg="1000", comp="2000", pedido_kg="1000")
+    painel.calcular()
+    painel.botoes_ajuste["mais_madeira"].click()
+    painel.campos_carimbo["numero"].setText("50-99-0003")
+    painel.campos_carimbo["aprovador"].setText("Fulano")
+    assert painel.gerar_desenho(tmp_path / "saida")
+    assert "guardado como exemplo" in painel.resultado_pdf.text()
+    [linha] = ler_aprovados(tmp_path)
+    assert linha["arquivo"] == "50-99-0003" and linha["ajustes"] == "madeiras +1"

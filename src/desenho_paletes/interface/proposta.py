@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 from desenho_paletes.base.gerador import Pedido
 from desenho_paletes.interface.estilo import TEMAS
-from desenho_paletes.servicos.proposta import PropostaCompleta, propor
+from desenho_paletes.servicos.proposta import Ajustes, PropostaCompleta, propor
 
 CAMPOS = (  # (chave, rótulo, dica dentro do campo, inteiro?)
     ("esp", "Espessura da chapa (mm)", "ex.: 1,50", False),
@@ -127,6 +127,8 @@ class PainelProposta(QWidget):
                 self._modelo = None
         self.proposta: PropostaCompleta | None = None
         self._existente = None  # desenho sendo corrigido (servicos.revisao.DesenhoExistente)
+        self._pedido: Pedido | None = None
+        self.ajustes = Ajustes()  # o que a pessoa mudou na proposta (ciclo de aprendizado)
         self._montar(tema)
 
     # ---------- montagem ----------
@@ -219,6 +221,43 @@ class PainelProposta(QWidget):
         self.aviso.setWordWrap(True)
         self.aviso.hide()
         lado.addWidget(self.aviso)
+        lado.addSpacing(10)
+        titulo_ajuste = QLabel("AJUSTAR A PROPOSTA")
+        titulo_ajuste.setObjectName("rotulo")
+        lado.addWidget(titulo_ajuste)
+        grade_ajuste = QGridLayout()
+        self.botoes_ajuste: dict[str, QPushButton] = {}
+        for i, (chave, texto, dica, campo, passo) in enumerate((
+            ("mais_madeira", "+ madeira", "Precisa de mais apoio: uma madeira de cima a mais "
+             "(por pilha, quando há várias)", "madeiras", 1),
+            ("menos_madeira", "− madeira", "Reforçado demais: uma madeira de cima a menos",
+             "madeiras", -1),
+            ("mais_reforco", "+ reforço", "Precisa de mais reforço entre as madeiras",
+             "reforco", 1),
+            ("menos_reforco", "− reforço", "Reforçado demais: menos reforço (gasta menos "
+             "madeira)", "reforco", -1),
+        )):
+            b = QPushButton(texto)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(dica)
+            b.setEnabled(False)
+            b.clicked.connect(lambda _=False, c=campo, d=passo: self.ajustar(c, d))
+            grade_ajuste.addWidget(b, i // 2, i % 2)
+            self.botoes_ajuste[chave] = b
+        self.botao_juntas = QPushButton("Duas madeiras juntas entre pilhas")
+        self.botao_juntas.setCheckable(True)
+        self.botao_juntas.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_juntas.setToolTip("Quando a madeira do meio não aguenta: uma madeira de "
+                                     "cada pilha, encostadas")
+        self.botao_juntas.toggled.connect(self._trocar_juntas)
+        self.botao_juntas.hide()  # só com mais de uma pilha lado a lado
+        grade_ajuste.addWidget(self.botao_juntas, 2, 0, 1, 2)
+        lado.addLayout(grade_ajuste)
+        self.info_ajustes = QLabel()
+        self.info_ajustes.setObjectName("dica")
+        self.info_ajustes.setWordWrap(True)
+        self.info_ajustes.hide()  # só ocupa lugar quando tem texto
+        lado.addWidget(self.info_ajustes)
         lado.addStretch(1)
         # carimbo do desenho: quem aprova é quem libera o desenho para a marcenaria
         carimbo = QGridLayout()
@@ -289,9 +328,36 @@ class PainelProposta(QWidget):
         return Pedido(**valores)
 
     def calcular(self) -> None:
+        """PROPOR PALETE: proposta nova, sem ajustes."""
         try:
             pedido = self._ler()
-            self.proposta = propor(pedido, self._modelo)
+        except ValueError as erro:
+            self.erro.setText(str(erro))
+            self.erro.show()
+            return
+        self._pedido = pedido
+        self.ajustes = Ajustes()
+        self.botao_juntas.blockSignals(True)
+        self.botao_juntas.setChecked(False)
+        self.botao_juntas.blockSignals(False)
+        self._propor()
+
+    def ajustar(self, campo: str, passo: int) -> None:
+        """+/− madeira ou reforço: a pessoa corrige e o programa propõe de novo."""
+        if not self._pedido:
+            return
+        atual = getattr(self.ajustes, campo)
+        self.ajustes = Ajustes(**{**self.ajustes.__dict__, campo: atual + passo})
+        self._propor()
+
+    def _trocar_juntas(self, marcado: bool) -> None:
+        if self._pedido:
+            self.ajustes = Ajustes(**{**self.ajustes.__dict__, "juntas": marcado})
+            self._propor()
+
+    def _propor(self) -> None:
+        try:
+            self.proposta = propor(self._pedido, self._modelo, self.ajustes)
         except ValueError as erro:
             self.erro.setText(str(erro))
             self.erro.show()
@@ -306,7 +372,10 @@ class PainelProposta(QWidget):
         v["altura"].setText(f"{_mm(pr.altura_total)} mm")
         v["peso_palete"].setText(f"{_mm(pr.peso_palete_kg)} kg")
         v["peso_total"].setText(f"{_mm(pr.peso_por_palete_kg)} kg")
-        if pr.chance_reforco is None:
+        tem_reforco = any(t == "reforco" for _, _, t in pr.lista)
+        if self.ajustes.reforco:
+            v["reforco"].setText("sim — ajustado" if tem_reforco else "não — ajustado")
+        elif pr.chance_reforco is None:
             v["reforco"].setText("sem rede (as regras não pedem)")
         elif pr.padrao_reforco:
             v["reforco"].setText(f"sim — chance {pr.chance_reforco:.0%}")
@@ -320,6 +389,13 @@ class PainelProposta(QWidget):
         else:
             self.aviso.hide()
         self.desenho.mostrar(pr)
+        for b in self.botoes_ajuste.values():
+            b.setEnabled(True)
+        self.botao_juntas.setVisible(pr.colunas > 1)
+        texto = pr.ajustes.texto()
+        self.info_ajustes.setText(f"Ajustes feitos: {texto}. Ao gerar o desenho, a rede "
+                                  "aprende com eles." if texto else "")
+        self.info_ajustes.setVisible(bool(texto))
         self.botao_dxf.setEnabled(True)
         self.resultado_dxf.hide()
         self.botao_pdf.setEnabled(True)
@@ -447,10 +523,38 @@ class PainelProposta(QWidget):
                 destino = None
             else:
                 self.resultado_pdf.setObjectName("ok")
-                self.resultado_pdf.setText(f"✔ Desenho gerado: {destino.name}")
+                self.resultado_pdf.setText(f"✔ Desenho gerado: {destino.name}"
+                                           + self._aprender(destino.stem))
                 self.resultado_pdf.setToolTip(str(destino))
         _mostrar_resultado(self.resultado_pdf)
         return destino
+
+    def _aprender(self, arquivo: str) -> str:
+        """Palete aprovado vira exemplo e a rede é retreinada (segundos). Devolve o texto
+        que vai junto do ✔; um erro aqui nunca desfaz o desenho já gerado."""
+        import getpass
+
+        from PySide6.QtWidgets import QApplication
+
+        from desenho_paletes.rede.modelo import carregar
+        from desenho_paletes.servicos import aprendizado
+
+        pasta = self._pasta_dados or Path.cwd()
+        try:
+            aprendizado.registrar(pasta, self.proposta, arquivo, getpass.getuser())
+        except Exception as erro:  # aprovados.csv aberto no Excel…
+            return f" — ✖ não guardou como exemplo: {erro}"
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            desenhos, aprovados = aprendizado.retreinar(pasta)
+            self._modelo = carregar(pasta / aprendizado.MODELO)
+        except Exception as erro:
+            return f" — guardado como exemplo; a rede não retreinou: {erro}"
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._mostrar_origem()
+        return (f" — guardado como exemplo; rede retreinada com {desenhos} desenhos + "
+                f"{aprovados} aprovados.")
 
 
 def _mostrar_resultado(rotulo: QLabel) -> None:

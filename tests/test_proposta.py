@@ -35,14 +35,42 @@ def test_com_rede_reforcos_no_lugar_certo():
     assert p.peso_palete_kg > 21.2
 
 
-def test_quatro_pilhas_tem_duas_madeiras_juntas_no_meio():
-    # a rede diria 2 madeiras de cima para o palete inteiro: com 2 colunas de pilhas vale a
-    # regra por pilha (3 em cada uma, borda com borda), senão as pilhas cairiam
+def test_quatro_pilhas_uma_madeira_no_meio():
+    # a rede diria 4 madeiras de cima para o palete inteiro: com 2 colunas de pilhas vale a
+    # regra por pilha — pilha de 400 (estreita) leva só as bordas, a do meio serve às duas
     p = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4), RedeFalsa())
     xs = sorted(pc.x for pc in p.pecas if pc.tipo == "cima")
-    assert xs == [0, 167.5, 335, 400, 567.5, 735]
-    assert (6, 1000, "cima") in p.lista
-    # reforço de cada pilha fica dentro dela (nada no "vão" de 0 mm entre as madeiras juntas)
+    assert xs == [0, 367.5, 735] and p.colunas == 2
+    assert (3, 1000, "cima") in p.lista
+    # reforço de cada pilha fica dentro dela (nunca atravessa a madeira do meio)
     for pc in p.pecas:
         if pc.tipo == "reforco":
-            assert pc.x + pc.largura <= 335 + 0.1 or pc.x >= 465 - 0.1
+            assert pc.x + pc.largura <= 367.5 + 0.1 or pc.x >= 432.5 - 0.1
+
+
+def test_ajustes_da_pessoa():
+    from desenho_paletes.servicos.proposta import Ajustes, subir_reforco
+
+    pedido = Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4)
+    juntas = propor(pedido, ajustes=Ajustes(juntas=True))
+    assert sorted(pc.x for pc in juntas.pecas if pc.tipo == "cima") == [0, 335, 400, 735]
+    mais = propor(pedido, ajustes=Ajustes(madeiras=1))  # 3 por pilha, meio compartilhado
+    assert sorted(pc.x for pc in mais.pecas if pc.tipo == "cima") == [0, 167.5, 367.5, 567.5,
+                                                                         735]
+    # uma pilha só: + madeira = uma a mais no palete; nunca menos de 2
+    um = Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000)
+    assert propor(um, ajustes=Ajustes(madeiras=1)).lista[0] == (4, 2000, "cima")
+    assert propor(um, ajustes=Ajustes(madeiras=-5)).lista[0] == (2, 2000, "cima")
+    # reforço: sobe e desce a escada; sem reforço, "+" põe o mais leve (1 toco de 120)
+    assert subir_reforco("", 1) == "0|1|120" and subir_reforco("0|1|120", -3) == ""
+    assert subir_reforco("outro", 1) == "0|1|120"
+    assert subir_reforco("0|1|300", 1) not in ("", "0|1|120", "0|1|300")
+    # na proposta, cada degrau gasta MAIS madeira de reforço (ou menos, no "−")
+    def gasto(pr):
+        return sum(q * c for q, c, t in pr.lista if t == "reforco")
+
+    gastos = [gasto(propor(um, RedeFalsa(), Ajustes(reforco=r))) for r in (-2, -1, 0, 1, 2)]
+    assert gastos == sorted(gastos) and len(set(gastos)) == 5
+    assert propor(um, RedeFalsa(), Ajustes(reforco=-20)).padrao_reforco == ""
+    assert Ajustes(madeiras=1, reforco=-1, juntas=True).texto() == (
+        "madeiras +1; reforço -1; duas juntas entre pilhas")

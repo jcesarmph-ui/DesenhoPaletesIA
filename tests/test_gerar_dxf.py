@@ -49,5 +49,5 @@ def test_texto_das_cotas_em_mm(tmp_path):
 def test_dxf_com_quatro_pilhas(tmp_path):
     proposta = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
     (d,) = ler_dxf(gerar_dxf(proposta, tmp_path / "p.dxf", codigo="99-003"))
-    assert d.madeiras_cima == 6 and d.comp_madeira_cima == 1000
+    assert d.madeiras_cima == 3 and d.comp_madeira_cima == 1000
     assert d.cotas_h[0] == 800

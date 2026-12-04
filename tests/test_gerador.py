@@ -77,17 +77,29 @@ def test_grade_das_pilhas():
         propor_palete(Pedido(1.0, 400, 400, 500, pilhas=4, grade=(3, 1)))
 
 
-def test_mais_de_uma_pilha_cada_uma_com_suas_madeiras():
-    """Regra do usuário: pilhas lado a lado = paletes lado a lado; cada pilha apoia em
-    madeiras de cima nas duas bordas, com duas madeiras juntas entre as pilhas."""
+def test_mais_de_uma_pilha_uma_madeira_no_meio():
+    """Usuário (2026-12-04): a maioria é feita com UMA madeira no meio, centrada na divisa
+    entre as pilhas (como nos desenhos reais: 2 × 365 → madeiras em 0, 332,5 e 665)."""
+    from desenho_paletes.base.gerador import madeiras_por_coluna
+
+    assert madeiras_por_coluna(365, 2, 2) == [0, 332.5, 665]
+    # pilha larga: 3 por pilha, a do meio do palete serve às duas
+    assert madeiras_por_coluna(1000, 2, 3) == [0, 467.5, 967.5, 1467.5, 1935]
     pr = propor_palete(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
     assert (pr.largura, pr.comprimento, pr.grade) == (800, 1000, (2, 2))
-    assert pr.madeiras_cima == [0, 167.5, 335, 400, 567.5, 735]
+    assert pr.madeiras_cima == [0, 367.5, 735]  # pilha estreita (≤ 450): só as bordas
+
+
+def test_duas_madeiras_juntas_quando_nao_aguenta():
+    from desenho_paletes.base.gerador import madeiras_por_coluna
+
+    assert madeiras_por_coluna(400, 2, 3, juntas=True) == [0, 167.5, 335, 400, 567.5, 735]
 
 
 def test_chapa_maior_que_a_maior_madeira():
     pr = propor_palete(Pedido(esp=1.0, larg=1610, comp=3500, pedido_kg=1000))
-    assert pr.comprimento == 3000 and "passa 500 mm" in pr.avisos[0]
+    assert pr.comprimento == 3000 and "passa 250 mm de cada lado" in pr.avisos[0]
+    assert "centralizada" in pr.avisos[0]
     assert pr.madeiras_baixo[0] == 500  # corrente da faixa 2801–3000
 
 
