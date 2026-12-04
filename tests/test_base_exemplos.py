@@ -87,3 +87,40 @@ def test_desenho_antigo_com_pedido_usa_o_tamanho_do_palete_como_chapa():
 def test_desenho_completo_nao_e_estimado():
     [exemplo] = montar([_inventario("I.pdf")], [_pecas("I.pdf", "4x2000 3x1000")])
     assert exemplo["chapa_estimada"] == 0
+
+
+# ---- desenhos do DXF do ZWCAD (dados fictícios) ---------------------------------------------
+def _dxf(codigo, peso, menor, maior, madeiras, reforcos="", conferir=""):
+    return {"codigo": codigo, "peso_palete_kg": peso, "pedido_kg": "1000",
+            "palete_menor": menor, "palete_maior": maior, "cotas_h": menor, "cotas_v": maior,
+            "madeiras": madeiras, "reforcos": reforcos, "tem_reforco": "1" if reforcos else "0",
+            "qtd_reforcos": "2" if reforcos else "0", "reforcos_hachurados": "0",
+            "conferir": conferir}
+
+
+def test_juntar_dxf_sem_repetir_e_com_outra_revisao():
+    from desenho_paletes.base.exemplos import juntar_dxf
+
+    do_pdf = [{"pasta": "x", "arquivo": "50-99-0001 rev B.pdf", "palete_menor": "1000",
+               "palete_maior": "1200", "madeiras": "3x1000 4x1200", "reforcos": "2x150.2"}]
+    dxf = [
+        _dxf("99-001", 20, "1000", "1200", "4x1200 3x1000", "2x150"),  # igual ao PDF
+        _dxf("99-001", 18, "900", "1200", "4x1200 3x900"),  # outra revisão
+        _dxf("99-002", 30, "1100", "1500", "4x1500 3x1100", "2x120"),
+        _dxf("99-003", 5, "", "", "", conferir="sem linhas"),  # para conferir: fora
+        _dxf("99-004", 9, "800", "800", "3x800 3x800"),  # na lista de ignorar
+        _dxf("99-002", 25, "1100", "1500", "4x1500 3x1100"),  # ignorado só este peso
+    ]
+    base = juntar_dxf(do_pdf, dxf, {"99-004", "99-002 25kg"})
+    novos = [e["arquivo"] for e in base[1:]]
+    assert novos == ["99-001 18kg", "99-002 30kg"]
+    e = base[2]
+    assert (e["pasta"], e["chapa_estimada"], e["esp"]) == ("DXF ZWCAD", 1, "")
+    assert (e["larg"], e["comp"], e["pedido_kg"]) == ("1100", "1500", "1000")
+    assert (e["tem_reforco"], e["qtd_reforcos"]) == (1, 2)
+
+
+def test_codigo_do_arquivo_bate_pdf_com_dxf():
+    from desenho_paletes.base.exemplos import _codigo_do_arquivo
+
+    assert _codigo_do_arquivo("50-06-0052 rev C.pdf") == _codigo_do_arquivo("06-052") == "06-52"

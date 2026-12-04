@@ -14,6 +14,7 @@ próprio palete não pode ser reforço: vai só para "conferir" (medida do palet
 Desenho sem nenhuma madeira fica fora da base: o OCR leu só as peças curtas.
 
 Uso: python -m desenho_paletes.base.exemplos <inventario.csv> <pecas.csv> <exemplos.csv>
+     [<exemplos_dxf.csv> [<ignorar_dxf.txt>]]   (desenhos lidos do DXF do ZWCAD)
 Tudo fica em dados/ (fora do Git): são medidas reais da empresa (ADR 0002).
 """
 
@@ -104,13 +105,78 @@ def montar(inventario: list[dict], pecas: list[dict]) -> list[dict]:
     return exemplos
 
 
+def _codigo_do_arquivo(arquivo: str) -> str:
+    """'50-06-0052 rev C.pdf' → '06-52'; '06-052' (rótulo do DXF) → '06-52'."""
+    m = re.search(r"(?:50-)?(\d{2})-(\d{3,4})", arquivo)
+    return f"{m.group(1)}-{int(m.group(2))}" if m else arquivo
+
+
+def _palete(linha: dict) -> tuple:
+    """Palete comparável: PDF escreve '3x247 6x150', DXF '6x150 3x246.7' — é o mesmo."""
+
+    def pecas(texto: str) -> tuple:
+        return tuple(sorted((int(q), round(float(c))) for q, c in
+                            re.findall(r"(\d+)x([\d.]+)", texto)))
+
+    return (round(float(linha["palete_menor"] or 0)), round(float(linha["palete_maior"] or 0)),
+            pecas(linha["madeiras"]), pecas(linha["reforcos"]))
+
+
+def juntar_dxf(
+    exemplos: list[dict], desenhos_dxf: list[dict], ignorar: set[str] = frozenset()
+) -> list[dict]:
+    """Acrescenta os desenhos lidos do DXF do ZWCAD (cotas exatas, sem OCR).
+
+    - o mesmo código com o mesmo palete que já veio do PDF entra uma vez só;
+    - o mesmo código com palete diferente é outra revisão: entra também (desenho obsoleto
+      está correto, só desatualizado — decisão do usuário);
+    - o DXF não traz a medida da chapa: ela é estimada pelo tamanho do palete
+      (`chapa_estimada` = 1, sem espessura), como nos desenhos antigos dos PDFs;
+    - `ignorar`: "código" ou "código peso" (ex.: "99-001 20kg") que o usuário mandou deixar fora.
+    """
+    ja_tem = {(_codigo_do_arquivo(e["arquivo"]), _palete(e)) for e in exemplos}
+    novos = []
+    for d in desenhos_dxf:
+        rotulo = f"{d['codigo']} {d['peso_palete_kg']}kg"
+        if d["codigo"] in ignorar or rotulo in ignorar or d["conferir"] or not d["madeiras"]:
+            continue
+        chave = (_codigo_do_arquivo(d["codigo"]), _palete(d))
+        if chave in ja_tem:
+            continue
+        ja_tem.add(chave)
+        novos.append({
+            "pasta": "DXF ZWCAD", "arquivo": rotulo, "obsoleto": 0,
+            "esp": "", "larg": d["palete_menor"], "comp": d["palete_maior"],
+            "chapa_estimada": 1, "pedido_kg": d["pedido_kg"],
+            "palete_menor": d["palete_menor"], "palete_maior": d["palete_maior"],
+            "cotas_h": d["cotas_h"], "cotas_v": d["cotas_v"],
+            "peso_palete_kg": d["peso_palete_kg"], "madeiras": d["madeiras"],
+            "reforcos": d["reforcos"], "tem_reforco": int(d["tem_reforco"]),
+            "qtd_reforcos": int(d["qtd_reforcos"]), "conferir": "",
+        })
+    return exemplos + novos
+
+
 def _ler_csv(caminho: Path) -> list[dict]:
     with caminho.open(encoding="utf-8-sig") as f:
         return list(csv.DictReader(f, delimiter=";"))
 
 
-def gerar(inventario: Path, pecas: Path, saida: Path) -> list[dict]:
+def _ler_ignorar(caminho: Path | None) -> set[str]:
+    """Um código por linha ("06-015" ou "06-026 32kg"); '#' começa comentário."""
+    if not caminho or not caminho.exists():
+        return set()
+    linhas = (lin.split("#")[0].strip() for lin in caminho.read_text(encoding="utf-8").splitlines())
+    return {lin for lin in linhas if lin}
+
+
+def gerar(
+    inventario: Path, pecas: Path, saida: Path,
+    dxf: Path | None = None, ignorar: Path | None = None,
+) -> list[dict]:
     exemplos = montar(_ler_csv(inventario), _ler_csv(pecas))
+    if dxf:
+        exemplos = juntar_dxf(exemplos, _ler_csv(dxf), _ler_ignorar(ignorar))
     with saida.open("w", newline="", encoding="utf-8-sig") as f:  # -sig: Excel abre acentos
         w = csv.DictWriter(f, COLUNAS, delimiter=";")
         w.writeheader()
@@ -119,6 +185,9 @@ def gerar(inventario: Path, pecas: Path, saida: Path) -> list[dict]:
 
 
 if __name__ == "__main__":
-    feitos = gerar(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]))
-    com = sum(e["tem_reforco"] for e in feitos)
-    print(f"{len(feitos)} exemplos ({com} com reforço, {len(feitos) - com} sem)")
+    extras = [Path(a) for a in sys.argv[4:6]]
+    feitos = gerar(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), *extras)
+    com = sum(int(e["tem_reforco"]) for e in feitos)
+    do_dxf = sum(1 for e in feitos if e["pasta"] == "DXF ZWCAD")
+    print(f"{len(feitos)} exemplos ({com} com reforço, {len(feitos) - com} sem; "
+          f"{do_dxf} do DXF)")
