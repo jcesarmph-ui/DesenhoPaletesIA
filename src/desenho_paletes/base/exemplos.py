@@ -4,8 +4,14 @@ Cada linha da base é um exemplo para a rede neural: de um lado o material (espe
 comprimento), do outro o palete que foi desenhado para ele (tamanho, cotas, peso, madeiras e
 reforços).
 
-Reforço = peça curta (regra confirmada pelo usuário em 2026-12-04): quase sempre 6 ou 12
-unidades, de cerca de 120 a 259 mm. Só aparece na lista de peças (vista isométrica).
+Madeira × reforço (regra do usuário, 2026-12-04): as **madeiras** são as da horizontal e da
+vertical, as das cotas com setas, que vão de ponta a ponta do palete — o comprimento delas é a
+largura ou o comprimento do palete. **Todo o resto é reforço**: normalmente mais peças e mais
+curtas, mas pode ser maior (ex.: 312 mm) quando ocupa o vão inteiro entre duas madeiras.
+Na prática as peças ficam ou a até 2% da medida do palete, ou muito longe dela (mais de 20%);
+as poucas que ficam no meio contam como madeira e vão para a coluna "conferir". Peça maior que o
+próprio palete não pode ser reforço: vai só para "conferir" (medida do palete mal lida).
+Desenho sem nenhuma madeira fica fora da base: o OCR leu só as peças curtas.
 
 Uso: python -m desenho_paletes.base.exemplos <inventario.csv> <pecas.csv> <exemplos.csv>
 Tudo fica em dados/ (fora do Git): são medidas reais da empresa (ADR 0002).
@@ -18,8 +24,8 @@ import re
 import sys
 from pathlib import Path
 
-REFORCO_MIN_MM = 100
-REFORCO_MAX_MM = 259  # o grupo seguinte (~280–350 mm, 3 unidades) ainda não foi confirmado
+MADEIRA_CERTA = 0.02  # até 2% da largura/comprimento do palete: madeira, sem dúvida
+MADEIRA_LIMITE = 0.20  # mais que 20% de diferença: reforço
 
 COLUNAS = [
     "pasta", "arquivo", "obsoleto",
@@ -27,22 +33,33 @@ COLUNAS = [
     "esp", "larg", "comp",
     # palete (saída da rede)
     "palete_menor", "palete_maior", "cotas_h", "cotas_v", "peso_palete_kg",
-    "madeiras", "reforcos", "tem_reforco", "qtd_reforcos",
+    "madeiras", "reforcos", "tem_reforco", "qtd_reforcos", "conferir",
 ]
 
 _PECA = re.compile(r"(\d+)x(\d+)")
 
 
-def separar_pecas(texto: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
-    """'4x1860 3x308 6x240' → madeiras [(4, 1860), (3, 308)] e reforços [(6, 240)]."""
-    madeiras, reforcos = [], []
+def separar_pecas(
+    texto: str, medidas_palete: tuple[float, float]
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]], list[tuple[int, int]]]:
+    """Separa a lista de peças em madeiras, reforços e peças a conferir.
+
+    '4x1860 3x308 6x240' num palete 1183 x 1860 → madeiras [(4, 1860)],
+    reforços [(3, 308), (6, 240)], conferir [].
+    """
+    madeiras, reforcos, conferir = [], [], []
     for qtd, comp in _PECA.findall(texto):
         peca = (int(qtd), int(comp))
-        if REFORCO_MIN_MM <= peca[1] <= REFORCO_MAX_MM:
+        diferenca = min(abs(peca[1] - m) / m for m in medidas_palete)
+        if peca[1] > max(medidas_palete) * (1 + MADEIRA_LIMITE):
+            conferir.append(peca)
+        elif diferenca > MADEIRA_LIMITE:
             reforcos.append(peca)
         else:
             madeiras.append(peca)
-    return madeiras, reforcos
+            if diferenca > MADEIRA_CERTA:
+                conferir.append(peca)
+    return madeiras, reforcos, conferir
 
 
 def _texto(pecas: list[tuple[int, int]]) -> str:
@@ -54,20 +71,24 @@ def _chave(linha: dict) -> tuple[str, str, str]:
 
 
 def montar(inventario: list[dict], pecas: list[dict]) -> list[dict]:
-    """Um exemplo por desenho completo que tem a lista de peças lida sem problema."""
+    """Um exemplo por desenho completo com a lista de peças lida e pelo menos uma madeira."""
     pecas_por_desenho = {_chave(p): p["pecas"] for p in pecas if not p["problema"]}
     exemplos = []
     for linha in inventario:
         texto = pecas_por_desenho.get(_chave(linha))
         if str(linha["completo"]) != "1" or not texto:
             continue
-        madeiras, reforcos = separar_pecas(texto)
+        medidas = (float(linha["palete_menor"]), float(linha["palete_maior"]))
+        madeiras, reforcos, conferir = separar_pecas(texto, medidas)
+        if not madeiras:
+            continue
         exemplo = {c: linha[c] for c in COLUNAS if c in linha}
         exemplo.update(
             madeiras=_texto(madeiras),
             reforcos=_texto(reforcos),
             tem_reforco=int(bool(reforcos)),
             qtd_reforcos=sum(q for q, _ in reforcos),
+            conferir=_texto(conferir),
         )
         exemplos.append(exemplo)
     return exemplos

@@ -19,23 +19,36 @@ def _pecas(arquivo, pecas, problema=""):
             "problema": problema}
 
 
-def test_peca_curta_e_reforco_e_a_longa_e_madeira():
-    madeiras, reforcos = separar_pecas("4x1900 3x320 6x240 12x150")
-    assert madeiras == [(4, 1900), (3, 320)]
-    assert reforcos == [(6, 240), (12, 150)]
+def test_madeira_e_a_do_tamanho_do_palete_e_o_resto_e_reforco():
+    madeiras, reforcos, conferir = separar_pecas("4x1900 3x1200 3x320 6x240", (1200, 1900))
+    assert madeiras == [(4, 1900), (3, 1200)]
+    assert reforcos == [(3, 320), (6, 240)]
+    assert conferir == []
+
+
+def test_reforco_maior_no_vao_entre_madeiras_continua_reforco():
+    _, reforcos, _ = separar_pecas("4x1900 3x312", (1200, 1900))
+    assert reforcos == [(3, 312)]
+
+
+def test_peca_um_pouco_menor_que_o_palete_e_madeira_a_conferir():
+    madeiras, reforcos, conferir = separar_pecas("3x1800 3x1200", (1200, 1900))
+    assert madeiras == [(3, 1800), (3, 1200)]
+    assert reforcos == []
+    assert conferir == [(3, 1800)]
 
 
 def test_exemplo_junta_medidas_e_pecas():
-    [exemplo] = montar([_inventario("A.pdf")], [_pecas("A.pdf", "4x2000 6x240")])
+    [exemplo] = montar([_inventario("A.pdf")], [_pecas("A.pdf", "4x2000 2x1000 6x240")])
     assert exemplo["comp"] == "2000.0"
-    assert exemplo["madeiras"] == "4x2000"
+    assert exemplo["madeiras"] == "4x2000 2x1000"
     assert exemplo["reforcos"] == "6x240"
     assert exemplo["tem_reforco"] == 1
     assert exemplo["qtd_reforcos"] == 6
 
 
 def test_sem_reforco():
-    [exemplo] = montar([_inventario("B.pdf")], [_pecas("B.pdf", "3x1000 3x320")])
+    [exemplo] = montar([_inventario("B.pdf")], [_pecas("B.pdf", "3x1000 3x2000")])
     assert exemplo["tem_reforco"] == 0
     assert exemplo["reforcos"] == ""
 
@@ -51,3 +64,12 @@ def test_obsoleto_e_atual_com_mesmo_nome_sao_exemplos_diferentes():
     pecas = [_pecas("F.pdf", "4x2000"), {**_pecas("F.pdf", "4x1800"), "obsoleto": "1"}]
     exemplos = montar(inventario, pecas)
     assert [e["madeiras"] for e in exemplos] == ["4x2000", "4x1800"]
+
+
+def test_peca_maior_que_o_palete_vai_so_para_conferir():
+    madeiras, reforcos, conferir = separar_pecas("3x1000 4x3000", (1000, 2000))
+    assert (madeiras, reforcos, conferir) == ([(3, 1000)], [], [(4, 3000)])
+
+
+def test_desenho_so_com_pecas_curtas_fica_de_fora():
+    assert montar([_inventario("G.pdf")], [_pecas("G.pdf", "3x313 6x240")]) == []
