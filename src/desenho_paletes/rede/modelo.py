@@ -113,11 +113,20 @@ def _regra(a: Amostra, alvo: str) -> int:
     return 0
 
 
-def _nova_rede(semente: int = 0):
+# Forma de cada rede, escolhida comparando 12 formas no teste separado por item (2026-12-04):
+# uma camada de 16 neurônios foi a melhor ou empatou nas três. `alpha` segura a rede para não
+# decorar os exemplos (quanto maior, mais "simples" ela fica).
+FORMA = {
+    "madeiras_cima": {"hidden_layer_sizes": (16,), "alpha": 1.0},
+    "madeiras_baixo": {"hidden_layer_sizes": (16,), "alpha": 1.0},
+    "tem_reforco": {"hidden_layer_sizes": (16,), "alpha": 0.1},
+}
+
+
+def _nova_rede(alvo: str, semente: int = 0):
     return make_pipeline(
         StandardScaler(),  # põe todas as entradas na mesma escala (mm, kg, contagens)
-        MLPClassifier(hidden_layer_sizes=(32, 16), alpha=1e-3, max_iter=3000,
-                      random_state=semente),
+        MLPClassifier(**FORMA[alvo], max_iter=3000, random_state=semente),
     )
 
 
@@ -139,7 +148,7 @@ def avaliar(amostras: list[Amostra], partes: int = 5, semente: int = 0) -> dict:
         grupos = [a.item or str(i) for i, a in enumerate(amostras)]
         divisor = StratifiedGroupKFold(partes, shuffle=True, random_state=semente)
         for treino, teste in divisor.split(x, estrato, grupos):
-            rede = _nova_rede(semente).fit(x[treino], y[treino])
+            rede = _nova_rede(alvo, semente).fit(x[treino], y[treino])
             previsto[teste] = rede.predict(x[teste])
             treino_acertos.append((rede.predict(x[treino]) == y[treino]).mean())
         regras = np.array([_regra(a, alvo) for a in amostras])
@@ -178,7 +187,7 @@ class ModeloPalete:
 def treinar(amostras: list[Amostra], semente: int = 0) -> ModeloPalete:
     x = _matriz(amostras)
     return ModeloPalete({
-        alvo: _nova_rede(semente).fit(x, np.array([getattr(a, alvo) for a in amostras]))
+        alvo: _nova_rede(alvo, semente).fit(x, np.array([getattr(a, alvo) for a in amostras]))
         for alvo in ALVOS
     })
 
