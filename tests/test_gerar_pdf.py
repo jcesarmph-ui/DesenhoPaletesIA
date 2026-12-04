@@ -40,19 +40,21 @@ def test_pdf_quatro_pilhas(tmp_path):
     assert {"432,5", "800"} <= set(texto.split())  # madeira do meio
 
 
-def test_cada_seta_na_sua_peca_sem_cruzar():
-    """Cada texto "N PEÇAS" aponta para uma peça diferente, de cima para baixo na folha."""
-    from desenho_paletes.desenho.gerar_pdf import escolher_alvos
+def test_cada_seta_na_sua_peca_espalhadas():
+    """Cada texto "N PEÇAS" aponta para uma peça do seu tipo; pontas longe umas das outras,
+    a 1ª lá atrás (em cima na folha) e a última na frente."""
+    from desenho_paletes.desenho.gerar_pdf import DISTANCIA_SETAS, escolher_alvos
 
     P = pymupdf.Point
-    pontos = {"cima": [P(100, 10), P(300, 50)], "baixo": [P(250, 60), P(280, 120)],
-              "reforco": [P(290, 55), P(260, 150)]}
-    a = escolher_alvos([50, 90, 130], ["cima", "baixo", "reforco"], pontos)
-    assert a[0] == P(300, 50)
-    assert a[1].y > a[0].y and a[2].y > a[1].y  # sem cruzar
-    assert len({(q.x, q.y) for q in a}) == 3  # três pontos diferentes
+    pontos = {"cima": [P(100, 10), P(300, 20), P(300, 150)],
+              "baixo": [P(280, 30), P(250, 90)],
+              "reforco": [P(290, 35), P(260, 150), P(200, 160)]}
+    a = escolher_alvos(["cima", "baixo", "reforco"], pontos)
+    assert a[0] in pontos["cima"] and a[1] in pontos["baixo"] and a[2] in pontos["reforco"]
+    assert a[0].y < a[1].y < a[2].y  # de trás para a frente, sem cruzar
+    assert all(abs(p - q) >= DISTANCIA_SETAS for p in a for q in a if p is not q)
     # tipo sem ponto à vista: sem seta (não quebra)
-    assert escolher_alvos([10], ["reforco"], {"reforco": []}) == [None]
+    assert escolher_alvos(["reforco"], {"reforco": []}) == [None]
 
 
 def test_embalagem_igual_ao_desenho_real():
@@ -80,3 +82,15 @@ def test_pdf_tem_filme_plastico(tmp_path):
     pr = propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000), RedeFalsa())
     texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf"))[0].get_text()
     assert "Filme plástico:" in texto and "Largura: 1600mm" in texto
+
+
+def test_pdf_tem_o_palete_embalado(tmp_path):
+    from desenho_paletes.servicos.embalagem import Embalagem
+
+    pr = propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000), RedeFalsa())
+    texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf", embalagem=Embalagem(4, 2, 16, 4))
+                         )[0].get_text()
+    for esperado in ("Protetor de canto Polionda (4x)", "Cantoneira Polionda (16x)",
+                     "Fita para arqueamento transversal", "(4x)",
+                     "Fita para arqueamento longitudinal"):
+        assert esperado in texto, esperado

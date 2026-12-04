@@ -106,7 +106,9 @@ def test_corrigir_palete_existente(painel, tmp_path):
     assert destino.name == "50-99-0002 rev B.pdf"
     import pymupdf
 
-    assert "Emissão inicial corrigida" in pymupdf.open(destino)[0].get_text()
+    texto = pymupdf.open(destino)[0].get_text()
+    assert "Emissão inicial corrigida" in texto
+    assert "IA" in texto.split() and "Beltrano" in texto  # desenhou: a IA; aprovou: a pessoa
     painel.palete_novo()
     assert painel.info_revisao.isHidden() and painel.campos_carimbo["numero"].text() == ""
 

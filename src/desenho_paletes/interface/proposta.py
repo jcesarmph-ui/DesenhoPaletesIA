@@ -28,6 +28,10 @@ from desenho_paletes.base.gerador import Pedido
 from desenho_paletes.interface.estilo import TEMAS
 from desenho_paletes.servicos.proposta import Ajustes, PropostaCompleta, propor
 
+# quem desenhou foi o modelo: "IA" na tabela de revisões e no carimbo; quem aprova é a
+# pessoa, que digita o próprio nome (usuário, 2026-12-04)
+DESENHISTA = "IA"
+
 CAMPOS = (  # (chave, rótulo, dica dentro do campo, inteiro?)
     ("esp", "Espessura da chapa (mm)", "ex.: 1,50", False),
     ("pedido_kg", "Peso total do pedido (kg)", "ex.: 2500", False),
@@ -603,7 +607,6 @@ class PainelProposta(QWidget):
     # ---------- PDF (GERAR DESENHO) ----------
     def gerar_desenho(self, pasta: Path | None = None) -> Path | None:
         """Gera o PDF igual aos desenhos da empresa na pasta de desenhos, com ✔ / ✖ ao lado."""
-        import getpass
 
         from desenho_paletes.desenho.gerar_pdf import Carimbo, gerar_pdf
 
@@ -625,14 +628,22 @@ class PainelProposta(QWidget):
                 descricao = dados["descricao"] or (
                     "Adequado conforme novas dimensões" if ex else "Emissão inicial")
                 cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
-                             desenhista=getpass.getuser(), aprovador=dados["aprovador"],
+                             desenhista=DESENHISTA, aprovador=dados["aprovador"],
                              revisao=letra, descricao_revisao=descricao,
                              anteriores=list(ex.revisoes) if ex else [])
-                logo = (self._pasta_dados or Path.cwd()) / "logo_mg_escuro.png"
+                from desenho_paletes.servicos import embalagem as fechamento
+
+                raiz = self._pasta_dados or Path.cwd()
+                pr = self.proposta
+                # palete fechado: quantidades dos exemplos de carga fechada mais parecidos
+                emb = fechamento.sugerir(fechamento.carregar(raiz), pr.comprimento,
+                                         pr.largura).embalagem
                 destino = gerar_pdf(
-                    self.proposta,
-                    (pasta or self._pasta_desenhos()) / nome_do_arquivo(dados["numero"], letra),
-                    cb, logo)
+                    pr, (pasta or self._pasta_desenhos()) / nome_do_arquivo(dados["numero"], letra),
+                    cb, raiz / "logo_mg_escuro.png", emb)
+                # aprovado: a embalagem dele entra no "banco" para os próximos
+                fechamento.registrar_aprovada(raiz, pr.comprimento, pr.largura, emb,
+                                              destino.stem)
             except Exception as erro:  # pasta sem permissão, PDF aberto no leitor…
                 self.resultado_pdf.setObjectName("erro")
                 self.resultado_pdf.setText(f"✖ Não gerou: {erro}")

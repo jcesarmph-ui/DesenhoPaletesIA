@@ -173,6 +173,10 @@ flowchart LR
 - **Registrar lição**: quando um palete quebra, faz barriga ou sai reforçado demais, o
   relato vira **regra no Manual** (o quê, por quê, origem) com o exemplo do que o programa tinha
   proposto e da correção; a correção entra como exemplo e a rede é retreinada.
+- **Palete embalado no desenho**: a folha mostra também a carga fechada (fitas de arqueamento,
+  cantoneiras e protetores de canto). As quantidades vêm dos exemplos de carga fechada de
+  tamanho mais parecido; cada desenho aprovado vira exemplo para os próximos. Os comprimentos
+  das fitas e do filme plástico saem das mesmas contas da calculadora de paletes.
 - **Conversa com a IA**: a pessoa escreve do seu jeito ("coloca outra encostada", "gastou
   madeira à toa") e uma IA de linguagem **rodando no próprio computador** (Ollama) transforma
   a frase nos mesmos ajustes dos botões; quando o relato vale para outros paletes, sugere uma
