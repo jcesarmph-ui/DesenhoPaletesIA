@@ -56,6 +56,50 @@ class Amostra:
     madeiras_baixo: int  # madeiras do tamanho da largura
     tem_reforco: int
     item: str = ""  # código do item: revisões do mesmo item ficam juntas no treino ou no teste
+    padrao: str = ""  # padrão do reforço (ver `padrao_do_reforco`); "" = sem reforço
+
+
+# ---- padrão do reforço ----------------------------------------------------------------------
+# Nos desenhos reais (90% dos que têm reforço) o reforço se repete em TODAS as fileiras de
+# madeira de baixo, sempre igual: vão inteiro nos vãos do meio e tocos nos 2 vãos das pontas
+# (1 ou 2 por vão, de 120, 150 ou 240 mm). O padrão vira um rótulo "meio|tocos|tamanho":
+# "1|1|240" = vão inteiro no meio + 1 toco de 240 em cada vão da ponta, em cada fileira.
+OUTRO = "outro"  # reforço que não segue o padrão (ex.: palete de 2 madeiras de cima, 1 vão só)
+
+
+def vao(largura: float, madeiras_cima: int) -> float:
+    """Espaço livre entre duas madeiras de cima vizinhas (espalhadas por igual na largura)."""
+    return (largura - madeiras_cima * 65) / (madeiras_cima - 1)
+
+
+def padrao_do_reforco(reforcos: str, largura: float, cima: int, baixo: int) -> str:
+    pecas = [(int(q), float(c)) for q, c in _PECA.findall(reforcos)]
+    if not pecas:
+        return ""
+    if cima < 3:
+        return OUTRO
+    livre, vaos_meio = vao(largura, cima), cima - 3
+    inteiros = sum(q for q, c in pecas if abs(c - livre) <= 0.05 * livre)
+    tocos = [(q, c) for q, c in pecas if abs(c - livre) > 0.05 * livre]
+    por_ponta = sum(q for q, _ in tocos) / (2 * baixo)
+    tamanhos = {round(c) for _, c in tocos}
+    if inteiros not in (0, baixo * vaos_meio) or por_ponta not in (0, 1, 2) or len(tamanhos) > 1:
+        return OUTRO
+    return f"{int(inteiros > 0)}|{int(por_ponta)}|{tamanhos.pop() if tamanhos else 0}"
+
+
+def pecas_do_padrao(padrao: str, largura: float, cima: int, baixo: int) -> list[tuple[int, float]]:
+    """'1|1|240' num palete de 1500 com 5 madeiras em cima e 3 embaixo →
+    [(6, 293.8), (6, 240)]: 2 vãos do meio × 3 fileiras, e 2 pontas × 1 toco × 3 fileiras."""
+    if not padrao or padrao == OUTRO or cima < 3:
+        return []
+    meio, por_ponta, tamanho = (int(x) for x in padrao.split("|"))
+    pecas = []
+    if meio and cima > 3:
+        pecas.append((baixo * (cima - 3), round(vao(largura, cima), 1)))
+    if por_ponta:
+        pecas.append((baixo * 2 * por_ponta, float(tamanho)))
+    return pecas
 
 
 def _numero(texto: str) -> float | None:
@@ -78,8 +122,10 @@ def amostra_da_linha(linha: dict) -> Amostra | None:
         return None
     codigo = re.search(r"(\d{2})-(\d{3,4})", linha.get("arquivo", ""))
     item = f"{codigo.group(1)}-{int(codigo.group(2))}" if codigo else linha.get("arquivo", "")
+    tem = int(str(linha["tem_reforco"]) == "1")
+    padrao = padrao_do_reforco(linha.get("reforcos", ""), largura, cima, baixo) if tem else ""
     return Amostra(largura, comprimento, _numero(linha["esp"]), _numero(linha["pedido_kg"]),
-                   cima, baixo, int(str(linha["tem_reforco"]) == "1"), item)
+                   cima, baixo, tem, item, padrao)
 
 
 def ler_base(caminho: Path) -> list[Amostra]:
@@ -120,6 +166,7 @@ FORMA = {
     "madeiras_cima": {"hidden_layer_sizes": (16,), "alpha": 1.0},
     "madeiras_baixo": {"hidden_layer_sizes": (16,), "alpha": 1.0},
     "tem_reforco": {"hidden_layer_sizes": (16,), "alpha": 0.1},
+    "padrao": {"hidden_layer_sizes": (16,), "alpha": 1.0},
 }
 
 
@@ -165,6 +212,33 @@ def avaliar(amostras: list[Amostra], partes: int = 5, semente: int = 0) -> dict:
     return resultado
 
 
+def _com_padrao(amostras: list[Amostra]) -> list[Amostra]:
+    """Só os paletes com reforço que seguem o padrão: é com eles que a rede aprende o padrão."""
+    return [a for a in amostras if a.padrao and a.padrao != OUTRO]
+
+
+def avaliar_padrao(amostras: list[Amostra], partes: int = 5, semente: int = 0) -> dict:
+    """Acerto do padrão de reforço no TESTE × "usar sempre o padrão mais comum do treino"."""
+    com = _com_padrao(amostras)
+    x = _matriz(com)
+    y = np.array([a.padrao for a in com])
+    previsto = np.empty(len(y), dtype=object)
+    mais_comum = np.empty(len(y), dtype=object)
+    contagem = {v: (y == v).sum() for v in set(y)}
+    topo = max(contagem, key=contagem.get)
+    estrato = np.array([v if contagem[v] >= partes else topo for v in y])
+    grupos = [a.item or str(i) for i, a in enumerate(com)]
+    divisor = StratifiedGroupKFold(partes, shuffle=True, random_state=semente)
+    for treino, teste in divisor.split(x, estrato, grupos):
+        rede = _nova_rede("padrao", semente).fit(x[treino], y[treino])
+        previsto[teste] = rede.predict(x[teste])
+        valores, vezes = np.unique(y[treino], return_counts=True)
+        mais_comum[teste] = valores[vezes.argmax()]
+    return {"amostras": len(com), "padroes": len(contagem),
+            "rede_teste": float((previsto == y).mean()),
+            "mais_comum": float((mais_comum == y).mean())}
+
+
 @dataclass
 class ModeloPalete:
     redes: dict
@@ -177,19 +251,31 @@ class ModeloPalete:
         reforco = self.redes["tem_reforco"]
         chance = float(reforco.predict_proba(x)[0][list(reforco.classes_).index(1)]) \
             if 1 in reforco.classes_ else 0.0
+        cima = int(self.redes["madeiras_cima"].predict(x)[0])
+        baixo = int(self.redes["madeiras_baixo"].predict(x)[0])
+        padrao = ""
+        if chance >= 0.5 and "padrao" in self.redes:
+            padrao = str(self.redes["padrao"].predict(x)[0])
         return {
-            "madeiras_cima": int(self.redes["madeiras_cima"].predict(x)[0]),
-            "madeiras_baixo": int(self.redes["madeiras_baixo"].predict(x)[0]),
+            "madeiras_cima": cima,
+            "madeiras_baixo": baixo,
             "chance_reforco": round(chance, 2),
+            "padrao_reforco": padrao,
+            "reforcos": pecas_do_padrao(padrao, largura, cima, baixo),
         }
 
 
 def treinar(amostras: list[Amostra], semente: int = 0) -> ModeloPalete:
     x = _matriz(amostras)
-    return ModeloPalete({
+    redes = {
         alvo: _nova_rede(alvo, semente).fit(x, np.array([getattr(a, alvo) for a in amostras]))
         for alvo in ALVOS
-    })
+    }
+    com = _com_padrao(amostras)
+    if len({a.padrao for a in com}) >= 2:
+        redes["padrao"] = _nova_rede("padrao", semente).fit(
+            _matriz(com), np.array([a.padrao for a in com]))
+    return ModeloPalete(redes)
 
 
 def salvar(modelo: ModeloPalete, destino: Path) -> None:
@@ -220,6 +306,9 @@ def main(argv: list[str]) -> int:
               f"{_pct(v['rede_treino'])}")
     v = r["madeiras_as_duas"]
     print(f"{'madeiras (as 2)':<17} {_pct(v['regras'])}   {_pct(v['rede'])}")
+    v = avaliar_padrao(amostras)
+    print(f"padrão do reforço ({v['amostras']} paletes, {v['padroes']} padrões): "
+          f"sempre o mais comum {_pct(v['mais_comum'])} × rede {_pct(v['rede_teste'])}")
     if len(argv) > 2:
         salvar(treinar(amostras), Path(argv[2]))
         print(f"rede treinada com todos os desenhos e guardada em {argv[2]}")
