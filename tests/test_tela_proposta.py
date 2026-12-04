@@ -188,10 +188,10 @@ class IAFalsa:
         if self.erro:
             raise self.erro
         return interpretar({"resposta": "Pus mais reforço.", "madeiras": 0, "reforco": 1,
-                            "juntas": "manter", "sugerir_regra": True,
-                            "regra_titulo": "Palete fraco leva reforço",
-                            "regra_texto": "Pôr reforço.", "regra_motivo": "Quebrou.",
-                            "tipo_problema": "Quebrou"})
+                            "juntas": "manter",
+                            "regra": {"titulo": "Palete fraco leva reforço",
+                                      "texto": "Pôr reforço.", "motivo": "Quebrou.",
+                                      "problema": "Quebrou"}})
 
 
 def test_conversa_com_a_ia_ajusta_e_sugere_regra(tmp_path):

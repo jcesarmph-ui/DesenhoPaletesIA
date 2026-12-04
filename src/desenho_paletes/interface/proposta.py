@@ -283,7 +283,6 @@ class PainelProposta(QWidget):
         self.resultado_licao.setWordWrap(True)
         self.resultado_licao.hide()  # só ocupa lugar quando tem texto
         grade_ajuste.addWidget(self.resultado_licao, 4, 0, 1, 2)
-        grade_ajuste.addWidget(self.caixa_regra, 5, 0, 1, 2)  # regra sugerida pela IA
         lado.addLayout(grade_ajuste)
         self.info_ajustes = QLabel()
         self.info_ajustes.setObjectName("dica")
@@ -383,6 +382,7 @@ class PainelProposta(QWidget):
         botoes.addWidget(self.botao_descartar_regra)
         lr.addLayout(botoes)
         self.caixa_regra.hide()
+        lp.addWidget(self.caixa_regra)  # embaixo da conversa (a coluna da direita já é cheia)
 
     def _mostrar_origem(self) -> None:
         self.origem.setText(

@@ -16,23 +16,24 @@ from desenho_paletes.base.gerador import Pedido
 from desenho_paletes.servicos.conversa import ClienteOllama, OllamaIndisponivel, montar_mensagens
 from desenho_paletes.servicos.proposta import propor
 
-# (frase, conferência do que a IA devolveu, o que se espera — para mostrar)
+# (frase, conferência do que a IA devolveu, o que se espera — para mostrar). As frases são
+# DIFERENTES dos exemplos das instruções (conversa.INSTRUCOES): mede se a IA entende, não se copia.
 FRASES = [
     ("esse palete quebrou quando levantaram, ficou fraco",
      lambda r: r.madeiras > 0 or r.reforco > 0, "mais madeira ou reforço"),
-    ("está reforçado demais, dá para tirar reforço",
+    ("gastou madeira à toa nesse reforço, dá para diminuir",
      lambda r: r.reforco < 0 and r.madeiras <= 0, "menos reforço"),
-    ("põe mais uma madeira em cima",
+    ("acrescenta uma madeira vertical a mais",
      lambda r: r.madeiras == 1 and r.reforco == 0, "madeiras +1"),
-    ("usa duas madeiras juntas no meio, uma só não aguenta",
+    ("a madeira do meio não segura as duas pilhas, coloca outra encostada nela",
      lambda r: r.juntas is True, "duas juntas"),
-    ("quanto pesa esse palete?",
+    ("qual o peso da madeira desse palete?",
      lambda r: not r.tem_ajuste(), "nenhum ajuste"),
     ("toda chapa acima de 2 mm de espessura precisa de reforço, porque fez barriga",
      lambda r: r.regra is not None, "sugerir regra"),
     ("tira uma madeira, está sobrando",
      lambda r: r.madeiras < 0, "madeiras -1"),
-    ("está bom assim, pode gerar",
+    ("beleza, ficou certo, manda bala",
      lambda r: not r.tem_ajuste() and r.regra is None, "nada (só responder)"),
 ]
 

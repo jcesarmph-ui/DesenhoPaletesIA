@@ -173,6 +173,26 @@ flowchart LR
 - **Registrar lição**: quando um palete quebra, faz barriga ou sai reforçado demais, o
   relato vira **regra no Manual** (o quê, por quê, origem) com o exemplo do que o programa tinha
   proposto e da correção; a correção entra como exemplo e a rede é retreinada.
+- **Conversa com a IA**: a pessoa escreve do seu jeito ("coloca outra encostada", "gastou
+  madeira à toa") e uma IA de linguagem **rodando no próprio computador** (Ollama) transforma
+  a frase nos mesmos ajustes dos botões; quando o relato vale para outros paletes, sugere uma
+  regra, que só entra no manual com a aprovação da pessoa.
+
+<details>
+<summary><b>Como o modelo de linguagem foi escolhido</b></summary>
+
+Dois modelos abertos e pequenos (cabem num notebook sem placa de vídeo) foram testados com 8
+frases do dia a dia, escritas de um jeito diferente dos exemplos dados à IA:
+
+| Modelo | Acertos | Tempo por resposta |
+|---|---|---|
+| gemma3:4b | 6 de 8 | ~34 s |
+| **qwen3:4b** | **8 de 8** | **~18 s** |
+
+A resposta vem num formulário fixo (JSON Schema) e é conferida pelo programa antes de mexer
+na proposta.
+</details>
+
 - Chapa maior que a maior madeira comprada (3000 mm): o palete fica com 3000 mm e a chapa,
   **centralizada**, passa a mesma medida para cada lado.
 
@@ -198,6 +218,7 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
 - [0003 — Dados do pedido entram primeiro pela pessoa; a regressão vem depois](docs/decisoes/0003-entradas-do-pedido-primeiro-pela-pessoa.md)
 - [0004 — Rede neural MLP que corrige as regras escritas](docs/decisoes/0004-rede-neural-mlp-corrigindo-as-regras.md)
 - [0005 — Ciclo de aprendizado: ajustes na proposta e retreino a cada aprovação](docs/decisoes/0005-ciclo-de-aprendizado-com-ajustes.md)
+- [0006 — IA de linguagem local: Ollama com o modelo qwen3:4b](docs/decisoes/0006-ia-de-linguagem-local-qwen3.md)
 
 ## 🗺️ Roteiro
 
@@ -210,7 +231,7 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
 - [ ] **Etapa 6** — Aprendizado com o uso
   - [x] Ajustes na proposta (+/− madeira, +/− reforço, duas madeiras juntas entre pilhas) e retreino a cada desenho aprovado
   - [x] Registrar lição: palete que quebrou, fez barriga ou saiu reforçado demais vira regra no manual, e a correção vira exemplo para a rede
-  - [ ] Conversa com IA de linguagem local, que transforma o relato em regra para a pessoa aprovar
+  - [x] Conversa com IA de linguagem local (Ollama, modelo escolhido por teste): o relato vira ajuste da proposta ou regra sugerida, que a pessoa aprova
 
 ---
 

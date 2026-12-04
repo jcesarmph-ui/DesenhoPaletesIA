@@ -16,9 +16,9 @@ from desenho_paletes.servicos.conversa import (
 from desenho_paletes.servicos.proposta import Ajustes, propor
 
 RESPOSTA = {"resposta": "Pus mais reforço.", "madeiras": 1, "reforco": 2, "juntas": "manter",
-            "sugerir_regra": True, "regra_titulo": "Acima de 1 t leva reforço",
-            "regra_texto": "Palete com mais de 1 t leva reforço.", "regra_motivo": "Quebrou.",
-            "tipo_problema": "Quebrou"}
+            "regra": {"titulo": "Acima de 1 t leva reforço",
+                      "texto": "Palete com mais de 1 t leva reforço.", "motivo": "Quebrou.",
+                      "problema": "Quebrou"}}
 
 
 def test_interpretar_confere_o_que_a_ia_devolveu():
@@ -29,11 +29,14 @@ def test_interpretar_confere_o_que_a_ia_devolveu():
                        "tipo": "Quebrou"}
     # número fora da faixa é cortado; lixo vira 0; regra sem texto não é sugerida
     r = interpretar({"resposta": "", "madeiras": 40, "reforco": "muito", "juntas": "sim",
-                     "sugerir_regra": True, "regra_titulo": "x", "regra_texto": ""})
+                     "regra": {"titulo": "x", "texto": ""}})
     assert (r.madeiras, r.reforco, r.juntas, r.regra) == (3, 0, True, None)
     assert r.texto == "(a IA não respondeu nada)"
     assert not interpretar({"resposta": "Oi", "madeiras": 0, "reforco": 0,
                             "juntas": "manter"}).tem_ajuste()
+    # "coloca outra encostada": duas juntas JÁ é a madeira a mais — não soma de novo
+    r = interpretar({"resposta": "ok", "madeiras": 1, "reforco": 0, "juntas": "sim"})
+    assert (r.madeiras, r.juntas) == (0, True)
 
 
 def test_mensagens_levam_a_proposta_e_as_regras():
@@ -46,7 +49,7 @@ def test_mensagens_levam_a_proposta_e_as_regras():
     assert m[0]["role"] == "system" and m[-1] == {"role": "user", "content": "está fraco"}
     sistema = m[0]["content"]
     for esperado in ("3 × 1000 madeira de cima", "uma madeira no meio", "reforço +1",
-                     "- Altura máxima: 400 + 20 mm", "português"):
+                     "- Altura máxima", "português"):
         assert esperado in sistema
     assert "Ainda não há proposta" in montar_mensagens([], None, [])[0]["content"]
 
@@ -94,6 +97,7 @@ def test_cliente_fala_com_o_ollama(ollama_falso):
     pedido = pedidos[-1]
     assert pedido["stream"] is False and pedido["options"]["temperature"] == 0
     assert pedido["format"]["required"][0] == "resposta" and "think" not in pedido
+    assert pedido["keep_alive"] == "30m"
     with pytest.raises(OllamaIndisponivel, match="ollama pull qwen3:4b"):
         ClienteOllama("qwen3:4b", url).conversar([])
     assert pedidos[-1]["think"] is False  # qwen3 sem "pensar alto"
@@ -102,3 +106,44 @@ def test_cliente_fala_com_o_ollama(ollama_falso):
 def test_ollama_fora_do_ar():
     with pytest.raises(OllamaIndisponivel, match="não está rodando"):
         ClienteOllama(url="http://127.0.0.1:9").modelos()
+
+
+def test_so_a_frase_nova_vai_para_a_ia():
+    """Com a conversa inteira, o modelo pequeno repetia a resposta anterior e somava o ajuste."""
+    historico = [("pessoa", "está fraco"), ("ia", "Reforcei."), ("pessoa", "põe duas juntas")]
+    m = montar_mensagens(historico, None, [])
+    assert [x["role"] for x in m] == ["system", "user"]
+    assert m[1]["content"] == "põe duas juntas"
+    assert 'JÁ APLICADO na proposta, não aplique de novo): "está fraco"' in m[0]["content"]
+    assert "Reforcei." not in m[0]["content"]
+
+
+def test_frase_com_cara_de_regra():
+    from desenho_paletes.servicos.conversa import parece_regra
+
+    assert parece_regra("toda chapa acima de 2 mm leva reforço")
+    assert parece_regra("Sempre use duas juntas")
+    assert not parece_regra("põe mais uma madeira")
+    # pode errar para mais (custa uma pergunta a mais e a pessoa descarta), nunca para menos
+    assert parece_regra("está todo torto")
+
+
+def test_segunda_pergunta_so_da_regra(ollama_falso):
+    """A IA esqueceu a regra numa frase com cara de regra: o programa pergunta só a regra."""
+    url, pedidos = ollama_falso
+    cliente = ClienteOllama("gemma3:4b", url)
+    respostas = iter([
+        json.dumps({"resposta": "Pus juntas.", "madeiras": 0, "reforco": 0, "juntas": "sim",
+                    "regra": None}),
+        json.dumps({"titulo": "Juntas com 4 pilhas", "texto": "4 pilhas: duas juntas.",
+                    "motivo": "Afunda.", "problema": "Quebrou"}),
+    ])
+    cliente._chat = lambda mensagens, esquema: next(respostas)
+    r = cliente.conversar([{"role": "system", "content": "x"},
+                           {"role": "user", "content": "todo palete com 4 pilhas leva juntas"}])
+    assert r.juntas is True and r.regra["titulo"] == "Juntas com 4 pilhas"
+    # frase comum: não faz a segunda pergunta
+    respostas = iter([json.dumps({"resposta": "ok", "madeiras": 1, "reforco": 0,
+                                  "juntas": "manter", "regra": None})])
+    r = cliente.conversar([{"role": "user", "content": "põe mais uma madeira"}])
+    assert r.regra is None and r.madeiras == 1
