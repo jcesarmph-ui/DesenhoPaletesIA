@@ -73,3 +73,17 @@ def test_peca_maior_que_o_palete_vai_so_para_conferir():
 
 def test_desenho_so_com_pecas_curtas_fica_de_fora():
     assert montar([_inventario("G.pdf")], [_pecas("G.pdf", "3x313 6x240")]) == []
+
+
+def test_desenho_antigo_com_pedido_usa_o_tamanho_do_palete_como_chapa():
+    antigo = _inventario("H.pdf", completo=0, esp="", larg="", comp="", pedido_kg="2500")
+    [exemplo] = montar([antigo], [_pecas("H.pdf", "4x2000 3x1000 6x240")])
+    assert (exemplo["larg"], exemplo["comp"], exemplo["esp"]) == ("1000", "2000", "")
+    assert exemplo["chapa_estimada"] == 1
+    assert exemplo["pedido_kg"] == "2500"
+    assert exemplo["tem_reforco"] == 1
+
+
+def test_desenho_completo_nao_e_estimado():
+    [exemplo] = montar([_inventario("I.pdf")], [_pecas("I.pdf", "4x2000 3x1000")])
+    assert exemplo["chapa_estimada"] == 0

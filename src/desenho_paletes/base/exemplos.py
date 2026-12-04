@@ -24,13 +24,15 @@ import re
 import sys
 from pathlib import Path
 
+from desenho_paletes.leitura.pecas_em_lote import serve_para_a_base
+
 MADEIRA_CERTA = 0.02  # até 2% da largura/comprimento do palete: madeira, sem dúvida
 MADEIRA_LIMITE = 0.20  # mais que 20% de diferença: reforço
 
 COLUNAS = [
     "pasta", "arquivo", "obsoleto",
-    # material (entrada da rede)
-    "esp", "larg", "comp",
+    # material e pedido (entrada da rede)
+    "esp", "larg", "comp", "chapa_estimada", "pedido_kg",
     # palete (saída da rede)
     "palete_menor", "palete_maior", "cotas_h", "cotas_v", "peso_palete_kg",
     "madeiras", "reforcos", "tem_reforco", "qtd_reforcos", "conferir",
@@ -71,18 +73,26 @@ def _chave(linha: dict) -> tuple[str, str, str]:
 
 
 def montar(inventario: list[dict], pecas: list[dict]) -> list[dict]:
-    """Um exemplo por desenho completo com a lista de peças lida e pelo menos uma madeira."""
+    """Um exemplo por desenho que serve, com a lista de peças lida e pelo menos uma madeira.
+
+    Desenho antigo (sem a medida da chapa, mas com o peso do pedido): a chapa é estimada pelo
+    tamanho do palete (decisão do usuário, 2026-12-04), sem espessura, e `chapa_estimada` = 1.
+    """
     pecas_por_desenho = {_chave(p): p["pecas"] for p in pecas if not p["problema"]}
     exemplos = []
     for linha in inventario:
         texto = pecas_por_desenho.get(_chave(linha))
-        if str(linha["completo"]) != "1" or not texto:
+        if not serve_para_a_base(linha) or not texto:
             continue
         medidas = (float(linha["palete_menor"]), float(linha["palete_maior"]))
         madeiras, reforcos, conferir = separar_pecas(texto, medidas)
         if not madeiras:
             continue
         exemplo = {c: linha[c] for c in COLUNAS if c in linha}
+        estimada = str(linha["completo"]) != "1"
+        if estimada:
+            exemplo.update(esp="", larg=linha["palete_menor"], comp=linha["palete_maior"])
+        exemplo["chapa_estimada"] = int(estimada)
         exemplo.update(
             madeiras=_texto(madeiras),
             reforcos=_texto(reforcos),

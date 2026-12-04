@@ -1,7 +1,11 @@
-"""Lê a lista de peças de todos os desenhos completos do inventário (demora: roda em segundo plano).
+"""Lê a lista de peças dos desenhos que servem para a base (demora: roda em segundo plano).
 
-Uso: python -m desenho_paletes.leitura.pecas_em_lote <pasta> <inventario.csv> <pecas.csv>
-Em paralelo (4 processos); retoma de onde parou se o <pecas.csv> já existir.
+Servem os completos e os antigos que têm o peso do pedido e as cotas, mesmo sem a medida da
+chapa (decisão do usuário, 2026-12-04: nesses a chapa é estimada pelo tamanho do palete).
+
+Uso: python -m desenho_paletes.leitura.pecas_em_lote <pasta> <inventario.csv> <pecas.csv> [proc.]
+Em paralelo (4 processos ocupam os 4 núcleos do PC e o deixam lento; 3 deixa folga);
+retoma de onde parou se o <pecas.csv> já existir.
 Tudo fica em dados/ (fora do Git).
 """
 
@@ -35,21 +39,28 @@ def _ler(args: tuple[tuple, str]) -> tuple:
     return (*chave, texto, "" if pecas and "?" not in texto else "incompleto")
 
 
-def main(pasta: Path, inventario: Path, saida: Path) -> None:
+def serve_para_a_base(linha: dict) -> bool:
+    """Completo, ou antigo com o peso do pedido e o tamanho do palete (cotas)."""
+    com_pedido = bool(linha.get("pedido_kg")) and bool(linha.get("palete_menor"))
+    return str(linha.get("completo")) == "1" or com_pedido
+
+
+def main(pasta: Path, inventario: Path, saida: Path, processos: int = 4) -> None:
     caminhos = {_chave(p): p for p in pasta.rglob("*.pdf")}
     with inventario.open(encoding="utf-8-sig") as f:
-        completos = {
+        escolhidos = {
             (r["pasta"], r["arquivo"], int(r["obsoleto"]))
-            for r in csv.DictReader(f, delimiter=";") if r["completo"] == "1"
+            for r in csv.DictReader(f, delimiter=";") if serve_para_a_base(r)
         }
     feitos = set()
     if saida.exists():
         with saida.open(encoding="utf-8-sig") as f:
             feitos = {(r["pasta"], r["arquivo"], int(r["obsoleto"]))
                       for r in csv.DictReader(f, delimiter=";")}
-    tarefas = [(c, str(caminhos[c])) for c in sorted(completos - feitos) if c in caminhos]
+    tarefas = [(c, str(caminhos[c])) for c in sorted(escolhidos - feitos) if c in caminhos]
     novo = not saida.exists()
-    with saida.open("a", newline="", encoding="utf-8-sig") as f, ProcessPoolExecutor(4) as pool:
+    arquivo = saida.open("a", newline="", encoding="utf-8-sig")
+    with arquivo as f, ProcessPoolExecutor(processos) as pool:
         w = csv.writer(f, delimiter=";")
         if novo:
             w.writerow(COLUNAS)
@@ -60,4 +71,4 @@ def main(pasta: Path, inventario: Path, saida: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), *map(int, sys.argv[4:5]))
