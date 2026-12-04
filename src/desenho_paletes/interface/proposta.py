@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -29,12 +30,14 @@ from desenho_paletes.servicos.proposta import Ajustes, PropostaCompleta, propor
 
 CAMPOS = (  # (chave, rótulo, dica dentro do campo, inteiro?)
     ("esp", "Espessura da chapa (mm)", "ex.: 1,50", False),
+    ("pedido_kg", "Peso total do pedido (kg)", "ex.: 2500", False),
     ("larg", "Largura da chapa (mm)", "ex.: 1200", False),
     ("comp", "Comprimento da chapa (mm)", "ex.: 2300", False),
-    ("pedido_kg", "Peso total do pedido (kg)", "ex.: 2500", False),
     ("paletes", "Quantidade de paletes", "1", True),
-    ("pilhas", "Quantidade de pilhas por palete", "1", True),
+    ("pilhas", "Pilhas por palete", "1", True),
 )
+POSICAO_CAMPO = {"esp": (0, 0), "pedido_kg": (0, 1), "larg": (1, 0), "comp": (1, 1),
+                 "paletes": (2, 0), "pilhas": (2, 1)}
 
 
 def numero_br(texto: str) -> float:
@@ -115,8 +118,14 @@ class DesenhoPalete(QWidget):
 
 class PainelProposta(QWidget):
     def __init__(self, tema: str, pasta_dados: Path | None = None, modelo=None, repo=None,
-                 ao_criar_regra=None):
+                 ao_criar_regra=None, cliente_ia=None):
         super().__init__()
+        self._cliente_ia = cliente_ia  # Ollama (None = cria um na 1ª mensagem)
+        self._conversa: list[tuple[str, str]] = []  # ("pessoa" | "ia", texto)
+        self._regra_sugerida: dict | None = None
+        self._sinais_ia = _SinaisIA()
+        self._sinais_ia.respondeu.connect(self._ia_respondeu)
+        self._sinais_ia.falhou.connect(self._ia_falhou)
         self._repo = repo  # manual de regras (lição vira regra)
         self._ao_criar_regra = ao_criar_regra  # a janela recarrega a lista do manual
         self._modelo = modelo
@@ -162,6 +171,10 @@ class PainelProposta(QWidget):
         self.info_revisao.hide()  # só ocupa lugar quando tem texto
         lp.addWidget(self.info_revisao)
         self.campos: dict[str, QLineEdit] = {}
+        # duas colunas: sobra lugar para a conversa com a IA
+        grade_campos = QGridLayout()
+        grade_campos.setHorizontalSpacing(10)
+        grade_campos.setVerticalSpacing(2)
         for chave, rotulo, dica, _ in CAMPOS:
             r = QLabel(rotulo.upper())
             r.setObjectName("rotulo")
@@ -169,11 +182,14 @@ class PainelProposta(QWidget):
             campo.setPlaceholderText(dica)
             campo.returnPressed.connect(self.calcular)
             self.campos[chave] = campo
-            lp.addWidget(r)
-            lp.addWidget(campo)
+            linha, coluna = POSICAO_CAMPO[chave]
+            grade_campos.addWidget(r, linha * 2, coluna)
+            grade_campos.addWidget(campo, linha * 2 + 1, coluna)
+        lp.addLayout(grade_campos)
         self.campos["paletes"].setText("1")
         self.campos["pilhas"].setText("1")
-        lp.addStretch(1)
+        lp.addSpacing(8)
+        self._montar_conversa(lp)
         self.erro = QLabel()
         self.erro.setObjectName("erro")
         self.erro.setWordWrap(True)
@@ -267,6 +283,7 @@ class PainelProposta(QWidget):
         self.resultado_licao.setWordWrap(True)
         self.resultado_licao.hide()  # só ocupa lugar quando tem texto
         grade_ajuste.addWidget(self.resultado_licao, 4, 0, 1, 2)
+        grade_ajuste.addWidget(self.caixa_regra, 5, 0, 1, 2)  # regra sugerida pela IA
         lado.addLayout(grade_ajuste)
         self.info_ajustes = QLabel()
         self.info_ajustes.setObjectName("dica")
@@ -317,6 +334,55 @@ class PainelProposta(QWidget):
         lr.addLayout(lado, 40)
         corpo.addWidget(resultado, 70)
         self._mostrar_origem()
+
+    def _montar_conversa(self, lp: QVBoxLayout) -> None:
+        """Conversa com a IA local (Ollama): corrige a proposta e sugere regras."""
+        titulo = QLabel("CONVERSA COM A IA (NO PRÓPRIO PC)")
+        titulo.setObjectName("rotulo")
+        titulo.setToolTip("IA de linguagem do Ollama, rodando neste computador: nada sai do PC")
+        lp.addWidget(titulo)
+        self.historico_ia = QPlainTextEdit()
+        self.historico_ia.setObjectName("conversa")
+        self.historico_ia.setReadOnly(True)
+        self.historico_ia.setMinimumHeight(150)  # a regra sugerida não espreme a conversa
+        self.historico_ia.setPlaceholderText(
+            'Diga o que achou da proposta, do seu jeito. Ex.: "esse palete quebrou com 1,5 t", '
+            '"está reforçado demais", "usa duas madeiras juntas no meio".')
+        lp.addWidget(self.historico_ia, 1)
+        linha = QHBoxLayout()
+        self.campo_ia = QLineEdit()
+        self.campo_ia.setPlaceholderText("Escreva para a IA e aperte Enter")
+        self.campo_ia.returnPressed.connect(lambda: self.enviar_para_ia())
+        linha.addWidget(self.campo_ia, 1)
+        self.botao_ia = QPushButton("Enviar")
+        self.botao_ia.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_ia.clicked.connect(lambda: self.enviar_para_ia())
+        linha.addWidget(self.botao_ia)
+        lp.addLayout(linha)
+        self.status_ia = QLabel()
+        self.status_ia.setObjectName("dica")
+        self.status_ia.setWordWrap(True)
+        self.status_ia.hide()  # só ocupa lugar quando tem texto
+        lp.addWidget(self.status_ia)
+        # regra que a IA sugeriu: só entra no manual se a pessoa aprovar
+        self.caixa_regra = QWidget()
+        lr = QVBoxLayout(self.caixa_regra)
+        lr.setContentsMargins(0, 0, 0, 0)
+        self.texto_regra = QLabel()
+        self.texto_regra.setObjectName("aviso")
+        self.texto_regra.setWordWrap(True)
+        lr.addWidget(self.texto_regra)
+        botoes = QHBoxLayout()
+        self.botao_aprovar_regra = QPushButton("Aprovar e pôr no manual")
+        self.botao_aprovar_regra.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_aprovar_regra.clicked.connect(self.aprovar_regra_sugerida)
+        self.botao_descartar_regra = QPushButton("Descartar")
+        self.botao_descartar_regra.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_descartar_regra.clicked.connect(self._descartar_regra)
+        botoes.addWidget(self.botao_aprovar_regra, 1)
+        botoes.addWidget(self.botao_descartar_regra)
+        lr.addLayout(botoes)
+        self.caixa_regra.hide()
 
     def _mostrar_origem(self) -> None:
         self.origem.setText(
@@ -544,6 +610,115 @@ class PainelProposta(QWidget):
         _mostrar_resultado(self.resultado_pdf)
         return destino
 
+    # ---------- conversa com a IA (Ollama) ----------
+    def _cliente(self):
+        if self._cliente_ia is None:
+            from desenho_paletes.servicos.conversa import MODELO_PADRAO, ClienteOllama
+
+            arquivo = (self._pasta_dados or Path.cwd()) / "ia_modelo.txt"  # trocar o modelo
+            nome = arquivo.read_text(encoding="utf-8").strip() if arquivo.exists() else ""
+            self._cliente_ia = ClienteOllama(nome or MODELO_PADRAO)
+        return self._cliente_ia
+
+    def _escrever(self, quem: str, texto: str) -> None:
+        self.historico_ia.appendPlainText(f"{quem}: {texto}\n")
+
+    def enviar_para_ia(self, texto: str | None = None, em_segundo_plano: bool = True) -> None:
+        """Manda a frase para a IA. Em segundo plano a tela não congela enquanto ela pensa."""
+        texto = (texto if texto is not None else self.campo_ia.text()).strip()
+        if not texto or not self.botao_ia.isEnabled():
+            return
+        from desenho_paletes.servicos.conversa import montar_mensagens
+
+        self.campo_ia.clear()
+        self._conversa.append(("pessoa", texto))
+        self._escrever("Você", texto)
+        regras = self._repo.listar() if self._repo is not None else []
+        mensagens = montar_mensagens(self._conversa, self.proposta, regras)
+        cliente = self._cliente()
+        self.botao_ia.setEnabled(False)
+        self.status_ia.setObjectName("dica")
+        self.status_ia.setText(f"⏳ A IA ({cliente.modelo}) está pensando — neste PC leva de "
+                               "10 segundos a 1 minuto.")
+        _mostrar_resultado(self.status_ia)
+
+        def trabalhar():
+            try:
+                self._sinais_ia.respondeu.emit(cliente.conversar(mensagens))
+            except Exception as erro:  # Ollama fora do ar, modelo não baixado, demorou demais
+                self._sinais_ia.falhou.emit(str(erro))
+
+        if em_segundo_plano:
+            import threading
+
+            threading.Thread(target=trabalhar, daemon=True).start()
+        else:
+            trabalhar()
+
+    def _ia_falhou(self, erro: str) -> None:
+        self.botao_ia.setEnabled(True)
+        self._conversa.pop()  # a pergunta não teve resposta: pode mandar de novo
+        self.status_ia.setObjectName("erro")
+        self.status_ia.setText(f"✖ {erro}")
+        _mostrar_resultado(self.status_ia)
+
+    def _ia_respondeu(self, resposta) -> None:
+        self.botao_ia.setEnabled(True)
+        self.status_ia.hide()
+        self._conversa.append(("ia", resposta.texto))
+        self._escrever("IA", resposta.texto)
+        if resposta.tem_ajuste() and self._pedido is not None:
+            a = self.ajustes
+            self.ajustes = Ajustes(
+                a.madeiras + resposta.madeiras, a.reforco + resposta.reforco,
+                a.juntas if resposta.juntas is None else resposta.juntas)
+            self.botao_juntas.blockSignals(True)
+            self.botao_juntas.setChecked(self.ajustes.juntas)
+            self.botao_juntas.blockSignals(False)
+            self._propor()
+            feitos = Ajustes(resposta.madeiras, resposta.reforco, bool(resposta.juntas))
+            texto = feitos.texto() or "uma madeira no meio entre pilhas"
+            self._escrever("Programa", f"proposta refeita ({texto}).")
+        if resposta.regra:
+            self._regra_sugerida = resposta.regra
+            r = resposta.regra
+            # o "por quê" fica na dica do mouse (a coluna da direita é curta); vai inteiro
+            # para o manual quando a pessoa aprova
+            self.texto_regra.setText(f"Regra sugerida pela IA: {r['titulo']}\n{r['regra']}")
+            self.texto_regra.setToolTip(f"Por quê: {r['motivo']}" if r["motivo"] else "")
+            self.botao_aprovar_regra.setEnabled(self._repo is not None)
+            self.caixa_regra.show()
+
+    def aprovar_regra_sugerida(self) -> None:
+        """A pessoa aprovou: a regra entra no manual (a IA nunca grava sozinha)."""
+        import getpass
+        from datetime import datetime
+
+        r = self._regra_sugerida
+        if not r or self._repo is None:
+            return
+        quem = getpass.getuser()
+        conversa = " / ".join(t for q, t in self._conversa if q == "pessoa")
+        try:
+            regra = self._repo.criar(
+                quem, r["titulo"], r["regra"], motivo=r["motivo"],
+                exemplo=f'Da conversa: "{conversa}"',
+                origem=f"Conversa com a IA, aprovada por {quem} em {datetime.now():%d/%m/%Y}"
+                       + (f" — {r['tipo']}" if r["tipo"] else ""))
+        except Exception as erro:  # banco ocupado…
+            self.status_ia.setObjectName("erro")
+            self.status_ia.setText(f"✖ Não salvou a regra: {erro}")
+            _mostrar_resultado(self.status_ia)
+            return
+        self._descartar_regra()
+        self._escrever("Programa", f"regra nº {regra.id} salva no manual.")
+        if self._ao_criar_regra:
+            self._ao_criar_regra()
+
+    def _descartar_regra(self) -> None:
+        self._regra_sugerida = None
+        self.caixa_regra.hide()
+
     # ---------- lição ----------
     def registrar_licao(self, abrir: bool = True):
         """Abre a janela "Registrar lição" (abrir=False devolve a janela sem mostrar: testes)."""
@@ -607,6 +782,13 @@ class PainelProposta(QWidget):
         except Exception as erro:  # aprovados.csv aberto no Excel…
             return f" — ✖ não guardou como exemplo: {erro}"
         return self._retreinar()
+
+class _SinaisIA(QObject):
+    """Leva a resposta da IA (que chega noutra thread) de volta para a tela."""
+
+    respondeu = Signal(object)
+    falhou = Signal(str)
+
 
 def _mostrar_resultado(rotulo: QLabel) -> None:
     rotulo.style().unpolish(rotulo)

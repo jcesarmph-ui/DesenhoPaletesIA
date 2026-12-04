@@ -46,6 +46,7 @@ QLineEdit, QPlainTextEdit {{ background: {t['campo']}; color: {t['texto']};
   selection-background-color: {t['selecao']}; selection-color: {t['texto']}; }}
 QLineEdit:focus, QPlainTextEdit:focus {{ border: 1px solid {t['destaque']}; }}
 QLineEdit:read-only, QPlainTextEdit:read-only {{ color: {t['dica']}; }}
+QPlainTextEdit#conversa {{ color: {t['texto']}; background: {t['caixa']}; }}
 QListWidget {{ background: {t['caixa']}; border: none; outline: 0; }}
 QListWidget::item {{ padding: 8px 10px; margin-bottom: 6px; border: 1px solid transparent;
   border-radius: 2px; color: {t['texto']}; }}

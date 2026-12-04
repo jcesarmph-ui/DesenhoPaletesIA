@@ -171,3 +171,63 @@ def test_janela_registrar_licao(tmp_path):
     painel.close()
     repo.fechar()
     del app
+
+
+class IAFalsa:
+    """Responde sempre a mesma coisa (sem Ollama): + reforço e uma regra sugerida."""
+
+    modelo = "falsa"
+
+    def __init__(self, erro=None):
+        self.erro, self.mensagens = erro, None
+
+    def conversar(self, mensagens):
+        from desenho_paletes.servicos.conversa import interpretar
+
+        self.mensagens = mensagens
+        if self.erro:
+            raise self.erro
+        return interpretar({"resposta": "Pus mais reforço.", "madeiras": 0, "reforco": 1,
+                            "juntas": "manter", "sugerir_regra": True,
+                            "regra_titulo": "Palete fraco leva reforço",
+                            "regra_texto": "Pôr reforço.", "regra_motivo": "Quebrou.",
+                            "tipo_problema": "Quebrou"})
+
+
+def test_conversa_com_a_ia_ajusta_e_sugere_regra(tmp_path):
+    from desenho_paletes.dados.repositorio import RepositorioRegras
+
+    app = QApplication.instance() or QApplication([])
+    repo = RepositorioRegras(tmp_path / "regras.db")
+    ia = IAFalsa()
+    painel = PainelProposta("escuro", tmp_path, repo=repo, cliente_ia=ia)
+    _preencher(painel, esp="1,0", larg="1000", comp="2000", pedido_kg="1000")
+    painel.calcular()
+    assert "reforço" not in painel.lista.text()
+    painel.enviar_para_ia("esse palete quebrou", em_segundo_plano=False)
+    app.processEvents()
+    assert "1.000 kg" in ia.mensagens[0]["content"] or "1000 kg" in ia.mensagens[0]["content"]
+    assert "Você: esse palete quebrou" in painel.historico_ia.toPlainText()
+    assert "IA: Pus mais reforço." in painel.historico_ia.toPlainText()
+    assert painel.ajustes.reforco == 1 and "reforço" in painel.lista.text()
+    assert not painel.caixa_regra.isHidden()
+    assert repo.listar() == []  # a IA nunca grava sozinha
+    painel.aprovar_regra_sugerida()
+    [regra] = repo.listar()
+    assert regra.titulo == "Palete fraco leva reforço"
+    assert regra.origem.startswith("Conversa com a IA, aprovada por ")
+    assert "esse palete quebrou" in regra.exemplo and painel.caixa_regra.isHidden()
+    painel.close()
+    repo.fechar()
+    del app
+
+
+def test_conversa_com_ollama_fora_do_ar(painel):
+    from desenho_paletes.servicos.conversa import OllamaIndisponivel
+
+    painel._cliente_ia = IAFalsa(OllamaIndisponivel("O Ollama não está rodando"))
+    painel.enviar_para_ia("oi", em_segundo_plano=False)
+    QApplication.processEvents()
+    assert painel.status_ia.text() == "✖ O Ollama não está rodando"
+    assert painel.status_ia.objectName() == "erro" and painel.botao_ia.isEnabled()
+    assert painel._conversa == []  # dá para mandar de novo
