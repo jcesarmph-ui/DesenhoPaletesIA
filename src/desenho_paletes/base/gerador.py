@@ -1,0 +1,154 @@
+"""Gerador de paletes pelas regras do manual — a proposta "só com regras".
+
+Serve para duas coisas:
+1. **Linha de base** da rede neural (Etapa 4): a rede só vale a pena se propuser melhor que
+   estas regras escritas.
+2. **Exemplos fictícios**: chapas e pedidos inventados (`gerar_ficticios`), para os testes e o
+   GitHub, sem nenhum dado real da empresa (ADR 0002).
+
+Regras usadas (todas confirmadas pelo usuário; estão no Manual de regras):
+- palete do tamanho da chapa; com mais de uma pilha, as pilhas ficam **lado a lado** na largura
+  (pilha = cada monte de chapas em cima do mesmo palete);
+- madeiras de cima (ao longo do comprimento C), pela largura L: L <= 1200 → 3;
+  1200 < L < 1400 → 4; L >= 1400 → 5 — espalhadas por igual;
+- madeiras de baixo (atravessam a largura): C >= 2500 → 4, senão 3; a primeira e a última
+  ficam à **distância da corrente** da ponta (tabela por faixa), as do meio por igual;
+- peso do palete = área útil da madeira (65×65 − cava 10×30 = 3925 mm²) × soma dos
+  comprimentos × 0,6 g/cm³; peso por palete = pedido ÷ nº de paletes + peso do palete;
+- chapas por pilha = ⌈carga ÷ peso da chapa ÷ pilhas⌉ (aço 7,85 g/cm³); altura = chapas × esp
+  + 130 mm do palete. As contas vêm do projeto Cálculo de Paletes (`regras/calculos.py`).
+- **Reforço não entra**: o critério do reforço é justamente o que a rede vai aprender.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+
+LARGURA_MADEIRA = 65.0
+AREA_UTIL_MADEIRA = 65 * 65 - 10 * 30  # mm² (seção menos a cava)
+DENSIDADE_MADEIRA = 0.6e-6  # kg/mm³ (0,6 g/cm³)
+DENSIDADE_ACO = 7.85e-6  # kg/mm³ (7,85 g/cm³)
+ALTURA_PALETE = 130.0  # 65 mm × 2 madeiras
+ALTURA_MAXIMA = 420.0  # 400 + 20 mm (regra "Altura máxima do palete")
+
+# Distância para pegar o palete com a corrente: (até este comprimento, distância da ponta)
+CORRENTE = ((700, 75), (900, 100), (1100, 150), (1500, 200), (1800, 300), (2300, 350),
+            (2800, 450), (3000, 500))
+
+
+@dataclass(frozen=True)
+class Pedido:
+    esp: float
+    larg: float
+    comp: float
+    pedido_kg: float
+    paletes: int = 1
+    pilhas: int = 1
+
+
+@dataclass
+class Proposta:
+    largura: float  # palete, mm
+    comprimento: float
+    madeiras_cima: list[float]  # posição (borda esquerda) de cada madeira, a partir de 0
+    madeiras_baixo: list[float]  # posição a partir da ponta
+    peso_palete_kg: float
+    peso_por_palete_kg: float
+    chapas_por_pilha: int
+    altura_total: float
+    avisos: list[str] = field(default_factory=list)
+
+
+def distancia_corrente(comprimento: float) -> float:
+    for limite, distancia in CORRENTE:
+        if comprimento <= limite:
+            return distancia
+    return CORRENTE[-1][1]
+
+
+def qtd_madeiras_cima(largura: float) -> int:
+    if largura <= 1200:
+        return 3
+    return 4 if largura < 1400 else 5
+
+
+def qtd_madeiras_baixo(comprimento: float) -> int:
+    return 4 if comprimento >= 2500 else 3
+
+
+def _espalhar(inicio: float, fim: float, n: int) -> list[float]:
+    """n madeiras de 65 mm por igual entre inicio e fim (borda esquerda de cada uma)."""
+    if n == 1:
+        return [round((inicio + fim - LARGURA_MADEIRA) / 2, 1)]
+    passo = (fim - inicio - LARGURA_MADEIRA) / (n - 1)
+    return [round(inicio + i * passo, 1) for i in range(n)]
+
+
+def peso_palete(comprimentos: list[float]) -> float:
+    return AREA_UTIL_MADEIRA * sum(comprimentos) * DENSIDADE_MADEIRA
+
+
+def propor_palete(p: Pedido) -> Proposta:
+    if min(p.esp, p.larg, p.comp, p.pedido_kg) <= 0 or p.paletes < 1 or p.pilhas < 1:
+        raise ValueError("Medidas, pedido, paletes e pilhas precisam ser maiores que zero.")
+    largura, comprimento = p.larg * p.pilhas, p.comp
+    cima = _espalhar(0, largura, qtd_madeiras_cima(largura))
+    ponta = distancia_corrente(comprimento)
+    baixo = _espalhar(ponta, comprimento - ponta, qtd_madeiras_baixo(comprimento))
+    peso = peso_palete([comprimento] * len(cima) + [largura] * len(baixo))
+
+    carga = p.pedido_kg / p.paletes
+    peso_chapa = p.esp * p.larg * p.comp * DENSIDADE_ACO
+    chapas = math.ceil(round(carga / peso_chapa / p.pilhas, 9))
+    altura = chapas * p.esp + ALTURA_PALETE
+
+    avisos = []
+    if altura > ALTURA_MAXIMA:
+        avisos.append(f"Altura {altura:.0f} mm passa do máximo de {ALTURA_MAXIMA:.0f} mm: "
+                      "dividir em mais paletes.")
+    return Proposta(round(largura, 1), round(comprimento, 1), cima, baixo, round(peso, 1),
+                    round(carga + peso, 1), chapas, round(altura, 1), avisos)
+
+
+def linha_base(p: Pedido, proposta: Proposta | None = None) -> dict:
+    """A proposta no formato da base de exemplos (mesmas colunas de `exemplos.COLUNAS`)."""
+    pr = proposta or propor_palete(p)
+    menor, maior = sorted((pr.largura, pr.comprimento))
+    cotas_h = sorted({round(x + LARGURA_MADEIRA, 1) for x in pr.madeiras_cima[1:]},
+                     reverse=True)
+    cotas_v = [pr.comprimento, round(pr.madeiras_baixo[0], 1)]
+    return {
+        "pasta": "FICTICIO", "arquivo": "", "obsoleto": 0,
+        "esp": p.esp, "larg": p.larg, "comp": p.comp, "chapa_estimada": 0,
+        "pedido_kg": p.pedido_kg, "palete_menor": menor, "palete_maior": maior,
+        "cotas_h": " ".join(f"{c:g}" for c in cotas_h),
+        "cotas_v": " ".join(f"{c:g}" for c in cotas_v),
+        "peso_palete_kg": pr.peso_palete_kg,
+        "madeiras": f"{len(pr.madeiras_cima)}x{pr.comprimento:g} "
+                    f"{len(pr.madeiras_baixo)}x{pr.largura:g}",
+        "reforcos": "", "tem_reforco": 0, "qtd_reforcos": 0, "conferir": "",
+    }
+
+
+def gerar_ficticios(quantidade: int, semente: int = 0) -> list[dict]:
+    """Chapas e pedidos inventados (faixas parecidas com as reais), com a proposta das regras."""
+    sorteio = random.Random(semente)
+    linhas = []
+    for i in range(quantidade):
+        p = Pedido(
+            esp=sorteio.choice([0.5, 0.6, 0.75, 0.9, 1.0, 1.2, 1.5, 2.0, 2.65, 3.0]),
+            larg=float(sorteio.randrange(200, 1500, 10)),
+            comp=float(sorteio.randrange(500, 3000, 10)),
+            pedido_kg=float(sorteio.randrange(300, 2600, 50)),
+            pilhas=sorteio.choice([1, 1, 1, 2]),
+        )
+        pr = propor_palete(p)
+        while pr.avisos and p.paletes < 20:  # passou da altura: divide em mais paletes
+            p = Pedido(p.esp, p.larg, p.comp, p.pedido_kg, p.paletes + 1, p.pilhas)
+            pr = propor_palete(p)
+        linha = linha_base(p, pr)
+        linha["arquivo"] = f"ficticio-{i + 1:04d}"
+        linhas.append(linha)
+    return linhas

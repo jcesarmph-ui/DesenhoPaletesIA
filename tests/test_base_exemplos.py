@@ -124,3 +124,16 @@ def test_codigo_do_arquivo_bate_pdf_com_dxf():
     from desenho_paletes.base.exemplos import _codigo_do_arquivo
 
     assert _codigo_do_arquivo("50-06-0052 rev C.pdf") == _codigo_do_arquivo("06-052") == "06-52"
+
+
+def test_peso_absurdo_vai_para_conferir():
+    from desenho_paletes.base.exemplos import montar
+
+    inv = [{"pasta": "p", "arquivo": "a.pdf", "obsoleto": "0", "codigo": "", "esp": "1",
+            "larg": "1000", "comp": "1200", "palete_menor": "1000", "palete_maior": "1200",
+            "cotas_h": "1000", "cotas_v": "1200", "peso_palete_kg": "4316625", "pedido_kg": "",
+            "data": "", "problema": "", "completo": "1"}]
+    pecas = [{"pasta": "p", "arquivo": "a.pdf", "obsoleto": "0", "pecas": "3x1200 3x1000",
+              "problema": ""}]
+    (e,) = montar(inv, pecas)
+    assert e["peso_palete_kg"] == "" and "peso lido errado" in e["conferir"]

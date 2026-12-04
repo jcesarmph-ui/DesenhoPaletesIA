@@ -29,6 +29,7 @@ from desenho_paletes.leitura.pecas_em_lote import serve_para_a_base
 
 MADEIRA_CERTA = 0.02  # até 2% da largura/comprimento do palete: madeira, sem dúvida
 MADEIRA_LIMITE = 0.20  # mais que 20% de diferença: reforço
+PESO_MAXIMO_PALETE = 500  # kg; acima disso o peso do palete de madeira foi mal lido
 
 COLUNAS = [
     "pasta", "arquivo", "obsoleto",
@@ -101,6 +102,13 @@ def montar(inventario: list[dict], pecas: list[dict]) -> list[dict]:
             qtd_reforcos=sum(q for q, _ in reforcos),
             conferir=_texto(conferir),
         )
+        try:
+            peso = float(exemplo.get("peso_palete_kg") or 0)
+        except ValueError:
+            peso = PESO_MAXIMO_PALETE + 1
+        if peso > PESO_MAXIMO_PALETE:  # OCR leu errado (ex.: "4316625 kg")
+            exemplo["conferir"] = (exemplo["conferir"] + " peso lido errado").strip()
+            exemplo["peso_palete_kg"] = ""
         exemplos.append(exemplo)
     return exemplos
 
