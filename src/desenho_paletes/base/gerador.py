@@ -83,12 +83,12 @@ def qtd_madeiras_baixo(comprimento: float) -> int:
     return 4 if comprimento >= 2500 else 3
 
 
-def _espalhar(inicio: float, fim: float, n: int) -> list[float]:
+def espalhar(inicio: float, fim: float, n: int) -> list[float]:
     """n madeiras de 65 mm por igual entre inicio e fim (borda esquerda de cada uma)."""
     if n == 1:
-        return [round((inicio + fim - LARGURA_MADEIRA) / 2, 1)]
+        return [(inicio + fim - LARGURA_MADEIRA) / 2]
     passo = (fim - inicio - LARGURA_MADEIRA) / (n - 1)
-    return [round(inicio + i * passo, 1) for i in range(n)]
+    return [inicio + i * passo for i in range(n)]
 
 
 def peso_palete(comprimentos: list[float]) -> float:
@@ -116,9 +116,9 @@ def propor_palete(p: Pedido) -> Proposta:
     if grade[0] * grade[1] != p.pilhas:
         raise ValueError(f"A grade {grade[0]}×{grade[1]} não dá {p.pilhas} pilhas.")
     largura, comprimento = p.larg * grade[0], p.comp * grade[1]
-    cima = _espalhar(0, largura, qtd_madeiras_cima(largura))
+    cima = espalhar(0, largura, qtd_madeiras_cima(largura))
     ponta = distancia_corrente(comprimento)
-    baixo = _espalhar(ponta, comprimento - ponta, qtd_madeiras_baixo(comprimento))
+    baixo = espalhar(ponta, comprimento - ponta, qtd_madeiras_baixo(comprimento))
     peso = peso_palete([comprimento] * len(cima) + [largura] * len(baixo))
 
     carga = p.pedido_kg / p.paletes

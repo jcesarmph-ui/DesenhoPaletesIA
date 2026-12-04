@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
 from desenho_paletes import __version__
 from desenho_paletes.dados.repositorio import ConflitoDeEdicao, Regra, RepositorioRegras
 from desenho_paletes.interface.estilo import TEMAS, folha_de_estilo
+from desenho_paletes.interface.proposta import PainelProposta
 from desenho_paletes.interface.tema_icones import icone
 
 ATUALIZAR_A_CADA_MS = 30_000
@@ -75,7 +77,7 @@ class JanelaManual(QMainWindow):
         self._tema = str(self._config.value(f"tema/{self._usuario}", "escuro"))
         self._lixeira = False
         self._aberta: Regra | None = None  # None = regra nova ainda não salva
-        self.setWindowTitle(f"DESENHO DE PALETES IA — MANUAL DE REGRAS — v{__version__}")
+        self.setWindowTitle(f"DESENHO DE PALETES IA — v{__version__}")
         self._montar()
         self._aplicar_tema()
         self.recarregar()
@@ -97,7 +99,7 @@ class JanelaManual(QMainWindow):
         cab = QHBoxLayout()
         self._logo = QLabel()
         cab.addWidget(self._logo, 1, Qt.AlignmentFlag.AlignLeft)
-        titulo = QLabel("DESENHO DE PALETES IA — MANUAL DE REGRAS")
+        titulo = QLabel("DESENHO DE PALETES IA")
         titulo.setObjectName("titulo")
         cab.addWidget(titulo, 0, Qt.AlignmentFlag.AlignCenter)
         dir_ = QHBoxLayout()
@@ -113,9 +115,17 @@ class JanelaManual(QMainWindow):
         cab.setAlignment(dir_, Qt.AlignmentFlag.AlignRight)
         raiz.addLayout(cab)
 
-        corpo = QHBoxLayout()
+        # Abas: Proposta (o programa propõe o palete) e Manual de regras
+        self._abas = QTabWidget()
+        self._abas.setCursor(Qt.CursorShape.PointingHandCursor)
+        raiz.addWidget(self._abas, 1)
+        self._proposta = PainelProposta(self._tema, self._pasta_dados)
+        self._abas.addTab(self._proposta, "Proposta")
+        pagina_manual = QWidget()
+        self._abas.addTab(pagina_manual, "Manual de regras")
+        corpo = QHBoxLayout(pagina_manual)
+        corpo.setContentsMargins(0, 0, 0, 0)
         corpo.setSpacing(12)
-        raiz.addLayout(corpo, 1)
 
         # Esquerda: busca + lista
         esq = QGroupBox("Regras")
@@ -194,6 +204,8 @@ class JanelaManual(QMainWindow):
             "Mudar para modo claro" if self._tema == "escuro" else "Mudar para modo escuro"
         )
         self._logo.setPixmap(self._logo_do_tema())
+        if hasattr(self, "_proposta"):
+            self._proposta.aplicar_tema(self._tema)
 
     def trocar_tema(self) -> None:
         self._tema = "claro" if self._tema == "escuro" else "escuro"

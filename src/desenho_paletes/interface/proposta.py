@@ -1,0 +1,260 @@
+"""Aba "Proposta": a pessoa digita a chapa e o pedido, o programa propõe o palete.
+
+Esquerda: caixa "Pedido" (campos + botão PROPOR PALETE). Direita: "Palete proposto" com o
+desenho da vista de cima (madeiras; **todo reforço hachurado**, regra do usuário para a
+marcenaria), o resumo e a lista de corte. A conta é do serviço `servicos.proposta`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from desenho_paletes.base.gerador import Pedido
+from desenho_paletes.interface.estilo import TEMAS
+from desenho_paletes.servicos.proposta import PropostaCompleta, propor
+
+CAMPOS = (  # (chave, rótulo, dica dentro do campo, inteiro?)
+    ("esp", "Espessura da chapa (mm)", "ex.: 1,50", False),
+    ("larg", "Largura da chapa (mm)", "ex.: 1200", False),
+    ("comp", "Comprimento da chapa (mm)", "ex.: 2300", False),
+    ("pedido_kg", "Peso total do pedido (kg)", "ex.: 2500", False),
+    ("paletes", "Quantidade de paletes", "1", True),
+    ("pilhas", "Quantidade de pilhas por palete", "1", True),
+)
+
+
+def numero_br(texto: str) -> float:
+    """Número escrito do jeito brasileiro: '1,50' → 1.5; '1.200' → 1200; '2.500,5' → 2500.5.
+    Ponto seguido de exatamente 3 dígitos (sem vírgula) é milhar; senão é decimal ('1.5')."""
+    texto = texto.strip().replace(" ", "")
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    elif texto.count(".") >= 1 and all(len(p) == 3 for p in texto.split(".")[1:]):
+        texto = texto.replace(".", "")
+    return float(texto)
+
+
+def _mm(v: float) -> str:
+    """1350.0 → '1.350'; 246.67 → '246,7' (ponto no milhar, vírgula no decimal)."""
+    texto = f"{v:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return texto[:-2] if texto.endswith(",0") else texto
+
+
+class DesenhoPalete(QWidget):
+    """Vista de cima do palete, em escala, com as cotas principais."""
+
+    def __init__(self, tema: str):
+        super().__init__()
+        self.tema = tema
+        self.proposta: PropostaCompleta | None = None
+        self.setMinimumSize(320, 320)
+
+    def mostrar(self, proposta: PropostaCompleta | None) -> None:
+        self.proposta = proposta
+        self.update()
+
+    def paintEvent(self, _evento):  # noqa: N802 (nome do Qt)
+        t = TEMAS[self.tema]
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.proposta:
+            p.setPen(QColor(t["dica"]))
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                       "Preencha o pedido e clique em PROPOR PALETE")
+            return
+        pr = self.proposta
+        margem = 60
+        escala = min((self.width() - 2 * margem) / pr.largura,
+                     (self.height() - 2 * margem) / pr.comprimento)
+        ox = (self.width() - pr.largura * escala) / 2
+        oy = (self.height() - pr.comprimento * escala) / 2
+
+        def ret(pc) -> QRectF:
+            # y do palete cresce para baixo na tela (ponta de cima = y 0)
+            return QRectF(ox + pc.x * escala, oy + pc.y * escala,
+                          pc.largura * escala, pc.comprimento * escala)
+
+        linha = QPen(QColor(t["texto"]), 1.4)
+        for tipo in ("baixo", "cima", "reforco"):  # de baixo para cima, como é montado
+            for pc in (pc for pc in pr.pecas if pc.tipo == tipo):
+                p.setPen(linha)
+                if tipo == "reforco":
+                    p.setBrush(QBrush(QColor(t["destaque"]), Qt.BrushStyle.BDiagPattern))
+                else:
+                    p.setBrush(QColor(t["caixa"]))
+                p.drawRect(ret(pc))
+        # cotas: largura em cima, comprimento à esquerda
+        p.setPen(QPen(QColor(t["dica"]), 1))
+        p.setFont(QFont("Consolas", 10))
+        larg_px, comp_px = pr.largura * escala, pr.comprimento * escala
+        p.drawLine(int(ox), int(oy - 20), int(ox + larg_px), int(oy - 20))
+        p.drawText(QRectF(ox, oy - 44, larg_px, 20), Qt.AlignmentFlag.AlignCenter,
+                   _mm(pr.largura))
+        p.drawLine(int(ox - 20), int(oy), int(ox - 20), int(oy + comp_px))
+        p.save()
+        p.translate(ox - 26, oy + comp_px / 2)
+        p.rotate(-90)
+        p.drawText(QRectF(-60, -20, 120, 20), Qt.AlignmentFlag.AlignCenter,
+                   _mm(pr.comprimento))
+        p.restore()
+
+
+class PainelProposta(QWidget):
+    def __init__(self, tema: str, pasta_dados: Path | None = None, modelo=None):
+        super().__init__()
+        self._modelo = modelo
+        if modelo is None and pasta_dados and (pasta_dados / "modelo_palete.joblib").exists():
+            try:
+                from desenho_paletes.rede.modelo import carregar
+
+                self._modelo = carregar(pasta_dados / "modelo_palete.joblib")
+            except Exception:  # rede antiga ou corrompida: segue só com as regras
+                self._modelo = None
+        self.proposta: PropostaCompleta | None = None
+        self._montar(tema)
+
+    # ---------- montagem ----------
+    def _montar(self, tema: str) -> None:
+        corpo = QHBoxLayout(self)
+        corpo.setContentsMargins(0, 0, 0, 0)
+        corpo.setSpacing(12)
+
+        pedido = QGroupBox("Pedido")
+        lp = QVBoxLayout(pedido)
+        self.campos: dict[str, QLineEdit] = {}
+        for chave, rotulo, dica, _ in CAMPOS:
+            r = QLabel(rotulo.upper())
+            r.setObjectName("rotulo")
+            campo = QLineEdit()
+            campo.setPlaceholderText(dica)
+            campo.returnPressed.connect(self.calcular)
+            self.campos[chave] = campo
+            lp.addWidget(r)
+            lp.addWidget(campo)
+        self.campos["paletes"].setText("1")
+        self.campos["pilhas"].setText("1")
+        lp.addStretch(1)
+        self.erro = QLabel()
+        self.erro.setObjectName("erro")
+        self.erro.setWordWrap(True)
+        self.erro.hide()  # só ocupa lugar quando tem texto
+        lp.addWidget(self.erro)
+        self.botao = QPushButton("PROPOR PALETE")
+        self.botao.setObjectName("principal")
+        self.botao.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao.clicked.connect(self.calcular)
+        lp.addWidget(self.botao)
+        self.origem = QLabel()
+        self.origem.setObjectName("dica")
+        self.origem.setWordWrap(True)
+        lp.addWidget(self.origem)
+        corpo.addWidget(pedido, 30)
+
+        resultado = QGroupBox("Palete proposto")
+        lr = QHBoxLayout(resultado)
+        self.desenho = DesenhoPalete(tema)
+        lr.addWidget(self.desenho, 60)
+        lado = QVBoxLayout()
+        self.resumo = QGridLayout()
+        self.resumo.setVerticalSpacing(6)
+        self._valores: dict[str, QLabel] = {}
+        for i, (chave, rotulo) in enumerate((
+            ("tamanho", "Palete"), ("grade", "Pilhas"), ("chapas", "Chapas por pilha"),
+            ("altura", "Altura total"), ("peso_palete", "Peso do palete"),
+            ("peso_total", "Peso por palete"), ("reforco", "Reforço"),
+        )):
+            r = QLabel(rotulo.upper())
+            r.setObjectName("rotulo")
+            v = QLabel("—")
+            v.setStyleSheet("font-weight: bold;")
+            self.resumo.addWidget(r, i, 0)
+            self.resumo.addWidget(v, i, 1)
+            self._valores[chave] = v
+        lado.addLayout(self.resumo)
+        titulo_lista = QLabel("LISTA DE CORTE")
+        titulo_lista.setObjectName("rotulo")
+        lado.addSpacing(10)
+        lado.addWidget(titulo_lista)
+        self.lista = QLabel("—")
+        self.lista.setStyleSheet("font-weight: bold;")
+        self.lista.setWordWrap(True)
+        lado.addWidget(self.lista)
+        self.aviso = QLabel()
+        self.aviso.setObjectName("aviso")
+        self.aviso.setWordWrap(True)
+        self.aviso.hide()
+        lado.addWidget(self.aviso)
+        lado.addStretch(1)
+        lr.addLayout(lado, 40)
+        corpo.addWidget(resultado, 70)
+        self._mostrar_origem()
+
+    def _mostrar_origem(self) -> None:
+        self.origem.setText(
+            "Proposta pelas regras do manual + rede neural treinada com os desenhos."
+            if self._modelo else
+            "Rede neural ainda não treinada: proposta só pelas regras do manual.")
+
+    def aplicar_tema(self, tema: str) -> None:
+        self.desenho.tema = tema
+        self.desenho.update()
+
+    # ---------- ação ----------
+    def _ler(self) -> Pedido:
+        valores = {}
+        for chave, rotulo, _, inteiro in CAMPOS:
+            texto = self.campos[chave].text().strip()
+            try:
+                valor = int(texto) if inteiro else numero_br(texto)
+            except ValueError:
+                raise ValueError(f"{rotulo}: digite um número.") from None
+            if valor <= 0:
+                raise ValueError(f"{rotulo}: precisa ser maior que zero.")
+            valores[chave] = valor
+        return Pedido(**valores)
+
+    def calcular(self) -> None:
+        try:
+            pedido = self._ler()
+            self.proposta = propor(pedido, self._modelo)
+        except ValueError as erro:
+            self.erro.setText(str(erro))
+            self.erro.show()
+            return
+        self.erro.hide()
+        pr = self.proposta
+        v = self._valores
+        v["tamanho"].setText(f"{_mm(pr.largura)} × {_mm(pr.comprimento)} mm")
+        v["grade"].setText(f"{pr.grade[0] * pr.grade[1]} ({pr.grade[0]} na largura × "
+                           f"{pr.grade[1]} no comprimento)")
+        v["chapas"].setText(str(pr.chapas_por_pilha))
+        v["altura"].setText(f"{_mm(pr.altura_total)} mm")
+        v["peso_palete"].setText(f"{_mm(pr.peso_palete_kg)} kg")
+        v["peso_total"].setText(f"{_mm(pr.peso_por_palete_kg)} kg")
+        if pr.chance_reforco is None:
+            v["reforco"].setText("sem rede (as regras não pedem)")
+        elif pr.padrao_reforco:
+            v["reforco"].setText(f"sim — chance {pr.chance_reforco:.0%}")
+        else:
+            v["reforco"].setText(f"não — chance {pr.chance_reforco:.0%}")
+        nomes = {"cima": "madeira de cima", "baixo": "madeira de baixo", "reforco": "reforço"}
+        self.lista.setText("\n".join(f"{q} × {_mm(c)} mm — {nomes[t]}" for q, c, t in pr.lista))
+        if pr.avisos:
+            self.aviso.setText("\n".join(pr.avisos))
+            self.aviso.show()
+        else:
+            self.aviso.hide()
+        self.desenho.mostrar(pr)

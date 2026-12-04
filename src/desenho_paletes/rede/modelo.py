@@ -316,4 +316,8 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    # Importa pelo nome do pacote: rodando com -m, o módulo se chama "__main__" e a rede
+    # salva ficaria com esse nome, sem conseguir abrir dentro do programa.
+    from desenho_paletes.rede.modelo import main as _main
+
+    sys.exit(_main(sys.argv))

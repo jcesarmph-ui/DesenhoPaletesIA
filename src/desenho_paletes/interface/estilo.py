@@ -61,6 +61,12 @@ QPushButton#principal {{ background: {BOTAO_PRINCIPAL}; color: #ffffff; border: 
   font-size: 16pt; font-weight: bold; padding: 10px 22px; }}
 QPushButton#principal:hover {{ background: {BOTAO_PRINCIPAL_HOVER}; }}
 QPushButton#principal:disabled {{ background: {t['dica']}; color: {t['fundo']}; }}
+QTabWidget::pane {{ border: none; top: -1px; }}
+QTabBar::tab {{ background: transparent; color: {t['dica']}; border: 1px solid {t['borda']};
+  border-bottom: none; padding: 8px 22px; margin-right: 4px; border-radius: 2px; }}
+QTabBar::tab:selected {{ background: {t['caixa']}; color: {t['destaque']}; font-weight: bold; }}
+QTabBar::tab:hover {{ color: {t['texto']}; border: 1px solid {t['destaque']};
+  border-bottom: none; }}
 QCheckBox {{ color: {t['texto']}; spacing: 8px; }}
 QToolTip {{ background: {t['caixa']}; color: {t['texto']}; border: 1px solid {t['destaque']}; }}
 QScrollBar:vertical {{ background: {t['caixa']}; width: 12px; }}
