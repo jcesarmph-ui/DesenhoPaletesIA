@@ -119,7 +119,10 @@ def _reforcos_da_fileira(xs_cima: list[float], y: float, padrao: str) -> list[Pe
             continue
         if not por_ponta:
             continue
-        if tamanho * por_ponta >= v1 - v0:  # toco não cabe no vão: um reforço no vão inteiro
+        sobra = (v1 - v0) - tamanho * por_ponta  # vão livre que os tocos deixariam
+        if sobra <= 0 or (por_ponta == 2 and sobra < tamanho):
+            # toco não cabe, ou dois tocos quase fecham o vão: UM reforço no vão inteiro.
+            # Cortar dois do mesmo tamanho é trabalho à toa (usuário, 2026-12-04).
             pecas.append(Peca(v0, y, v1 - v0, LARGURA_MADEIRA, "reforco"))
         elif por_ponta == 2:
             pecas += [Peca(v0, y, tamanho, LARGURA_MADEIRA, "reforco"),

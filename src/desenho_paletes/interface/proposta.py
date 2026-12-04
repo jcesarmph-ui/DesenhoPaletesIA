@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -347,13 +347,27 @@ class PainelProposta(QWidget):
         titulo.setObjectName("rotulo")
         titulo.setToolTip("IA de linguagem do Ollama, rodando neste computador: nada sai do PC")
         lp.addWidget(titulo)
-        self.historico_ia = QPlainTextEdit()
+        # conversa como num aplicativo de mensagens: a pessoa à esquerda, a IA à direita,
+        # cada uma com o seu balão; o que o programa fez aparece no meio, em cinza
+        self.historico_ia = QScrollArea()
         self.historico_ia.setObjectName("conversa")
-        self.historico_ia.setReadOnly(True)
+        self.historico_ia.setWidgetResizable(True)
+        self.historico_ia.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.historico_ia.setMinimumHeight(150)  # a regra sugerida não espreme a conversa
-        self.historico_ia.setPlaceholderText(
+        dentro = QWidget()
+        dentro.setObjectName("conversa_dentro")
+        self._falas = QVBoxLayout(dentro)
+        self._falas.setSpacing(6)
+        self._falas.setContentsMargins(8, 8, 8, 8)
+        self._vazio_ia = QLabel(
             'Diga o que achou da proposta, do seu jeito. Ex.: "esse palete quebrou com 1,5 t", '
             '"está reforçado demais", "usa duas madeiras juntas no meio".')
+        self._vazio_ia.setObjectName("dica")
+        self._vazio_ia.setWordWrap(True)
+        self._falas.addWidget(self._vazio_ia)
+        self._falas.addStretch(1)
+        self.historico_ia.setWidget(dentro)
+        self._textos_conversa: list[str] = []
         lp.addWidget(self.historico_ia, 1)
         linha = QHBoxLayout()
         self.campo_ia = QLineEdit()
@@ -642,7 +656,43 @@ class PainelProposta(QWidget):
         return self._cliente_ia
 
     def _escrever(self, quem: str, texto: str) -> None:
-        self.historico_ia.appendPlainText(f"{quem}: {texto}\n")
+        """Uma fala na conversa: Você = balão à esquerda; IA = balão à direita."""
+        from PySide6.QtCore import QTimer
+
+        self._vazio_ia.hide()
+        self._textos_conversa.append(f"{quem}: {texto}")
+        bloco = QVBoxLayout()
+        bloco.setSpacing(1)
+        if quem == "Programa":
+            fala = QLabel(f"Programa: {texto}")
+            fala.setObjectName("fala_programa")
+            fala.setWordWrap(True)
+            fala.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            bloco.addWidget(fala)
+        else:
+            pessoa = quem == "Você"
+            lado = Qt.AlignmentFlag.AlignLeft if pessoa else Qt.AlignmentFlag.AlignRight
+            nome = QLabel(quem)
+            nome.setObjectName("quem")
+            bloco.addWidget(nome, 0, lado)
+            balao = QLabel(texto)
+            balao.setObjectName("balao_pessoa" if pessoa else "balao_ia")
+            balao.setWordWrap(True)
+            balao.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            linha = QHBoxLayout()
+            if not pessoa:
+                linha.addStretch(1)
+            linha.addWidget(balao, 4)
+            if pessoa:
+                linha.addStretch(1)
+            bloco.addLayout(linha)
+        self._falas.insertLayout(self._falas.count() - 1, bloco)  # antes do espaço do fim
+        barra = self.historico_ia.verticalScrollBar()
+        QTimer.singleShot(0, lambda: barra.setValue(barra.maximum()))  # rola até a última
+
+    def texto_da_conversa(self) -> str:
+        """A conversa toda em texto (para conferir nos testes)."""
+        return "\n".join(self._textos_conversa)
 
     def enviar_para_ia(self, texto: str | None = None, em_segundo_plano: bool = True) -> None:
         """Manda a frase para a IA. Em segundo plano a tela não congela enquanto ela pensa."""

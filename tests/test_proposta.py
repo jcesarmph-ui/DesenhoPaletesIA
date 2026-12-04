@@ -74,3 +74,16 @@ def test_ajustes_da_pessoa():
     assert propor(um, RedeFalsa(), Ajustes(reforco=-20)).padrao_reforco == ""
     assert Ajustes(madeiras=1, reforco=-1, juntas=True).texto() == (
         "madeiras +1; reforço -1; duas juntas entre pilhas")
+
+
+def test_dois_tocos_que_quase_fecham_o_vao_viram_um_so():
+    """Vão de ~313 com 2 tocos de 150 (sobra 13): corta UM reforço de 313, não dois de 150."""
+    from desenho_paletes.servicos.proposta import _reforcos_da_fileira
+
+    xs = [0, 378.3, 756.7, 1135]  # vãos de 313,3
+    pecas = _reforcos_da_fileira(xs, 100, "0|2|150")
+    assert [round(p.largura, 1) for p in pecas] == [313.3, 313.3]
+    # vão grande (535) com 2 tocos de 120 (sobra 295 > 120): continuam dois tocos
+    xs = [0, 600, 1200]
+    pecas = _reforcos_da_fileira(xs, 100, "0|2|120")
+    assert [p.largura for p in pecas] == [120, 120, 120, 120]

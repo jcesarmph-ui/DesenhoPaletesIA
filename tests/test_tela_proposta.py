@@ -217,8 +217,8 @@ def test_conversa_com_a_ia_ajusta_e_sugere_regra(tmp_path):
     painel.enviar_para_ia("esse palete quebrou", em_segundo_plano=False)
     app.processEvents()
     assert "1.000 kg" in ia.mensagens[0]["content"] or "1000 kg" in ia.mensagens[0]["content"]
-    assert "Você: esse palete quebrou" in painel.historico_ia.toPlainText()
-    assert "IA: Pus mais reforço." in painel.historico_ia.toPlainText()
+    assert "Você: esse palete quebrou" in painel.texto_da_conversa()
+    assert "IA: Pus mais reforço." in painel.texto_da_conversa()
     assert painel.ajustes.reforco == 1 and "reforço" in painel.lista.text()
     assert not painel.caixa_regra.isHidden()
     assert repo.listar() == []  # a IA nunca grava sozinha

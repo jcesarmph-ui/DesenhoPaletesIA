@@ -70,9 +70,10 @@ def test_embalagem_igual_ao_desenho_real():
     assert e.altura_pilha == 42  # 22 × 1,9 = 41,8 → 42
     assert abs(e.fita_longitudinal - 4669) <= 3 and abs(e.fita_transversal - 2845) <= 3
     assert e.filme_largura == 1600 and abs(e.filme_comprimento - 4569) <= 3
-    assert not e.filme_estreito
-    Pr.largura = 1580.0
-    assert calcular_embalagem(Pr()).filme_estreito  # 1580 + 42 não cabe no rolo de 1600
+    assert not e.filme_pela_conta
+    Pr.largura = 1580.0  # 1580 + 42 não cabe no rolo de 1600: vale a conta
+    e = calcular_embalagem(Pr())
+    assert e.filme_pela_conta and e.filme_largura == 1622
 
 
 def test_pdf_tem_filme_plastico(tmp_path):

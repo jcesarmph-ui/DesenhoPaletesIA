@@ -288,7 +288,8 @@ def _setas_das_pecas(pg, pr: PropostaCompleta, pontos: dict, x_texto: float, y0:
             _seta(pg, (alvo.x, alvo.y), (x_texto - 30, y - 5), 7)
 
 
-LARGURA_FILME = 1600.0  # mm: o rolo já vem com 1600 de largura, não se corta (usuário)
+LARGURA_FILME = 1600.0  # mm: o rolo já vem com 1600 de largura, não se corta (usuário);
+# palete mais largo que isso: vale a conta do Cálculo de Paletes (largura + altura da pilha)
 FOLGA_FITA = 100.0  # mm somados à fita (Cálculo de Paletes, valores_fixos.folga_fita)
 ALTURA_PALETE = 2 * MADEIRA  # madeira de baixo + madeira de cima
 
@@ -305,16 +306,16 @@ class Embalagem:
     largura_necessaria: float  # largura do palete + altura da pilha (conta do Cálculo)
 
     @property
-    def filme_estreito(self) -> bool:
-        """O rolo de 1600 não cobre a largura do palete + a altura da pilha."""
-        return self.filme_largura < self.largura_necessaria
+    def filme_pela_conta(self) -> bool:
+        """O rolo de 1600 não cobre: a largura do filme sai da conta."""
+        return self.largura_necessaria > LARGURA_FILME
 
 
 def calcular_embalagem(pr: PropostaCompleta) -> Embalagem:
     altura = math.ceil(pr.chapas_por_pilha * pr.pedido.esp)
     return Embalagem(
         altura_pilha=altura,
-        filme_largura=LARGURA_FILME,
+        filme_largura=max(LARGURA_FILME, pr.largura + altura),
         filme_comprimento=pr.comprimento * 2 + altura * 2,
         fita_transversal=(altura + ALTURA_PALETE + pr.largura) * 2 + FOLGA_FITA,
         fita_longitudinal=(altura + pr.comprimento) * 2 + FOLGA_FITA,
@@ -437,7 +438,10 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     area_iso = pymupdf.Rect(moldura.x0 + 60, moldura.y0 + 505, moldura.x0 + 420,
                             moldura.y1 - 25)
     pontos = _isometrica(pg, proposta, area_iso)
-    _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 70, area_iso.y0 + 20, 42)
+    # textos das peças: o último acaba acima do carimbo (lista maior começa mais alto)
+    passo, topo_carimbo = 42, moldura.y1 - 170
+    y_textos = min(area_iso.y0 + 20, topo_carimbo - 14 - passo * (len(proposta.lista) - 1))
+    _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 70, y_textos, passo)
 
     _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 340)
     _revisoes(pg, cb, quando, moldura.x1, moldura.y0)
