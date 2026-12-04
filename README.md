@@ -28,6 +28,7 @@
 <p align="center">
   <a href="#-visão-geral">Visão Geral</a> •
   <a href="#-como-vai-funcionar">Como vai funcionar</a> •
+  <a href="#-a-rede-neural-por-dentro">A rede neural</a> •
   <a href="#️-tecnologias">Tecnologias</a> •
   <a href="#-decisões">Decisões</a> •
   <a href="#️-roteiro">Roteiro</a>
@@ -65,6 +66,88 @@ As escolhas de um palete dependem de **combinações** de medidas (comprimento, 
 quantidade de pilhas…). Uma rede neural aprende essas combinações sozinha a partir dos exemplos,
 em vez de cada uma ser programada à mão. As regras escritas ficam por cima, para que um problema
 já conhecido nunca se repita.
+</details>
+
+## 🔬 A rede neural por dentro
+
+Uma rede neural é um conjunto de **neurônios artificiais** organizados em **camadas**. Cada
+neurônio recebe números, multiplica cada um por um **peso** (o quanto aquela informação importa),
+soma tudo e passa o resultado adiante. O "conhecimento" da rede é o conjunto desses pesos — e
+eles não são escritos por ninguém: são **ajustados sozinhos** olhando os exemplos.
+
+```mermaid
+flowchart LR
+    subgraph E["Entrada: o material"]
+        E1[Comprimento]
+        E2[Largura]
+        E3[Espessura]
+        E4[Peso]
+    end
+    subgraph O["Camadas ocultas"]
+        O1((n))
+        O2((n))
+        O3((n))
+        O4((n))
+    end
+    subgraph S["Saída: o palete"]
+        S1[Tamanho do palete]
+        S2[Posição das madeiras]
+        S3[Peso do palete]
+        S4[Precisa de reforço?]
+    end
+    E1 & E2 & E3 & E4 --> O1 & O2 & O3 & O4
+    O1 & O2 & O3 & O4 --> S1 & S2 & S3 & S4
+```
+
+### Como ela aprende
+
+```mermaid
+flowchart LR
+    A[Exemplo real:<br/>material + palete desenhado] --> B[Rede propõe um palete]
+    B --> C[Compara com o desenho real]
+    C --> D[Mede o erro]
+    D --> E[Ajusta os pesos<br/>para errar menos]
+    E -- repete milhares de vezes --> B
+```
+
+1. **Exemplos**: cada desenho já feito vira um par *material → palete* (medidas do item, tamanho
+   do palete, cotas das madeiras, peso e reforços).
+2. **Tentativa**: a rede recebe as medidas do material e propõe um palete.
+3. **Erro**: a proposta é comparada com o palete que foi realmente desenhado.
+4. **Ajuste**: os pesos de cada neurônio mudam um pouco na direção que diminui o erro
+   (*retropropagação*). Isso se repete milhares de vezes, passando por todos os exemplos.
+5. **Prova**: parte dos desenhos (cerca de 20%) **fica de fora do treino** e só é usada no fim,
+   para medir o acerto em paletes que a rede nunca viu — é isso que mostra se ela aprendeu o
+   critério ou só decorou os exemplos.
+
+<details>
+<summary><b>Reforço: o critério que a rede procura</b></summary>
+
+Hoje o reforço entra sem um critério escrito: quando um palete não aguenta o peso, um novo é
+desenhado com reforços. Os desenhos com e sem reforço guardam, juntos, a resposta que ninguém
+escreveu — a partir de que peso, comprimento ou vão o reforço passa a ser necessário. A rede
+aprende essa fronteira a partir dos exemplos e **sugere** o reforço; a decisão continua sendo de
+quem desenha. Um palete que quebrou vira lição no manual de regras.
+</details>
+
+<details>
+<summary><b>Rede neural + manual de regras</b></summary>
+
+A rede aprende tendências a partir dos exemplos, mas pode errar em casos raros. Por isso toda
+proposta passa pelo **manual vivo de regras** antes de chegar ao desenho: uma regra escrita
+("nunca menos de 3 madeiras para esse comprimento") sempre vence a sugestão da rede. Cada correção
+feita no uso alimenta os dois lados — vira regra e vira exemplo para o próximo treino.
+</details>
+
+<details>
+<summary><b>De onde vêm os exemplos</b></summary>
+
+| Origem | O que fornece |
+|---|---|
+| Carimbo e cotas do desenho (PDF) | Medidas do item, tamanho do palete, posição das madeiras, peso do palete |
+| Lista de peças (OCR local) | Quantidade e comprimento de cada madeira; peças curtas indicam reforço |
+| Desenhos obsoletos | Continuam valendo: ficaram assim só porque a medida do material mudou |
+| Gerador de exemplos fictícios | Casos de teste, sem nenhum dado real |
 </details>
 
 ## 🛠️ Tecnologias
