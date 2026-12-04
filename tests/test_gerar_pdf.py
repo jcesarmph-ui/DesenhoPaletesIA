@@ -38,3 +38,18 @@ def test_pdf_quatro_pilhas(tmp_path):
     texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf"))[0].get_text()
     assert "3 PEÇAS COM 1000mm" in texto and "4 Pilhas de" in texto
     assert {"432,5", "800"} <= set(texto.split())  # madeira do meio
+
+
+def test_cada_seta_na_sua_peca_sem_cruzar():
+    """Cada texto "N PEÇAS" aponta para uma peça diferente, de cima para baixo na folha."""
+    from desenho_paletes.desenho.gerar_pdf import escolher_alvos
+
+    P = pymupdf.Point
+    pontos = {"cima": [P(100, 10), P(300, 50)], "baixo": [P(250, 60), P(280, 120)],
+              "reforco": [P(290, 55), P(260, 150)]}
+    a = escolher_alvos([50, 90, 130], ["cima", "baixo", "reforco"], pontos)
+    assert a[0] == P(300, 50)
+    assert a[1].y > a[0].y and a[2].y > a[1].y  # sem cruzar
+    assert len({(q.x, q.y) for q in a}) == 3  # três pontos diferentes
+    # tipo sem ponto à vista: sem seta (não quebra)
+    assert escolher_alvos([10], ["reforco"], {"reforco": []}) == [None]

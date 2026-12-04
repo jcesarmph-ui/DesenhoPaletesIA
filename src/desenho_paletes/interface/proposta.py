@@ -164,6 +164,13 @@ class PainelProposta(QWidget):
         self.botao_novo.clicked.connect(self.palete_novo)
         self.botao_novo.hide()
         linha_rev.addWidget(self.botao_novo)
+        self.botao_revisoes = QPushButton("Conferir revisões")
+        self.botao_revisoes.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_revisoes.setToolTip("Ver e corrigir a tabela de revisões lida do desenho "
+                                       "(a leitura da imagem às vezes junta palavras)")
+        self.botao_revisoes.clicked.connect(lambda: self.conferir_revisoes())
+        self.botao_revisoes.hide()
+        linha_rev.addWidget(self.botao_revisoes)
         lp.addLayout(linha_rev)
         self.info_revisao = QLabel()
         self.info_revisao.setObjectName("aviso")
@@ -552,16 +559,30 @@ class PainelProposta(QWidget):
                  if ex.item else "medida não lida")
         self.info_revisao.setText(
             f"Corrigindo {ex.numero} rev {ex.revisao} ({antes}) → vai sair a rev "
-            f"{ex.proxima}. Digite as novas medidas e clique em PROPOR PALETE.")
+            f"{ex.proxima}. Confira as revisões lidas, digite as novas medidas e clique em "
+            "PROPOR PALETE.")
         self.info_revisao.show()
         self.botao_novo.show()
+        self.botao_revisoes.show()
         self.campos["esp"].setFocus()
         return True
+
+    def conferir_revisoes(self, abrir: bool = True):
+        """Abre a tabela de revisões lida do desenho para a pessoa corrigir (OCR)."""
+        from desenho_paletes.interface.revisoes import JanelaRevisoes
+
+        if not self._existente:
+            return None
+        janela = JanelaRevisoes(self, self._existente.revisoes)
+        if abrir and janela.exec():
+            self._existente.revisoes = janela.revisoes
+        return janela
 
     def palete_novo(self) -> None:
         self._existente = None
         self.info_revisao.hide()
         self.botao_novo.hide()
+        self.botao_revisoes.hide()
         self.campos_carimbo["numero"].clear()
         self.campos_carimbo["descricao"].clear()
 

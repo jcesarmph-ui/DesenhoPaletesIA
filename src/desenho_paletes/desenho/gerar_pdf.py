@@ -207,10 +207,9 @@ def _isometrica(pg, pr: PropostaCompleta, area: pymupdf.Rect):
         u, v = proj(x, y, z)
         return pymupdf.Point(ox + u * esc, oy + v * esc)
 
-    centro = {}
     tops = sorted((c.x0, c.x1) for c in caixas if c.tipo == "cima")
     vaos = [(a1, b0) for (_, a1), (b0, _) in zip(tops, tops[1:], strict=False) if b0 - a1 > 1]
-    x_vao = (vaos[-1][0] + vaos[-1][1]) / 2 if vaos else None
+    reforcos = [c for c in caixas if c.tipo == "reforco"]
     for c in caixas:
         faces = [
             [pt(c.x0, c.y0, c.z1), pt(c.x1, c.y0, c.z1), pt(c.x1, c.y1, c.z1),
@@ -228,26 +227,61 @@ def _isometrica(pg, pr: PropostaCompleta, area: pymupdf.Rect):
                 p1 = a + (b - a) * t
                 p2 = d + (b - a) * min(t + 0.25, 1)
                 pg.draw_line(p1, p2, color=PRETO, width=0.3)
-        # ponto da seta: a peça de cada tipo mais à direita na folha (mais perto dos textos);
-        # a madeira de baixo é apontada no último vão (só ali ela aparece)
-        alvo = (pt(x_vao if x_vao is not None else c.x1, (c.y0 + c.y1) / 2, c.z1)
-                if c.tipo == "baixo"
-                else pt((c.x0 + c.x1) / 2, c.y0 + min(c.y1 - c.y0, 400) / 2, c.z1))
-        if c.tipo not in centro or alvo.x > centro[c.tipo].x:
-            centro[c.tipo] = alvo
-    return centro
+    return _pontos_das_setas(caixas, vaos, reforcos, pt)
 
 
-def _setas_das_pecas(pg, pr: PropostaCompleta, centro: dict, x_texto: float, y0: float,
+def _pontos_das_setas(caixas, vaos, reforcos, pt) -> dict[str, list]:
+    """Onde cada seta pode encostar, por tipo de peça: pontos que ficam à vista.
+
+    Madeira de cima: alguns pontos ao longo da face de cima. Reforço: o meio da face de cima.
+    Madeira de baixo: só aparece nos vãos entre as de cima (e onde não há reforço por cima).
+    """
+    pontos: dict[str, list] = {"cima": [], "baixo": [], "reforco": []}
+    for c in caixas:
+        xm, ym = (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2
+        if c.tipo == "cima":
+            pontos["cima"] += [pt(xm, c.y0 + (c.y1 - c.y0) * t, c.z1) for t in (0.1, 0.5, 0.9)]
+        elif c.tipo == "reforco":
+            pontos["reforco"].append(pt(xm, ym, c.z1))
+        else:
+            livres = [(a, b) for a, b in vaos  # vão sem reforço nenhum por cima: bem à vista
+                      if not any(r.x1 > a and r.x0 < b and r.y0 <= ym <= r.y1 for r in reforcos)]
+            for a, b in livres or vaos:
+                pontos["baixo"].append(pt((a + b) / 2, ym, c.z1))
+    return pontos
+
+
+def escolher_alvos(textos_y: list[float], tipos: list[str], pontos: dict) -> list:
+    """Um ponto por texto, como no desenho real: cada seta na sua peça, sem se cruzarem.
+
+    De cima para baixo na folha, cada texto pega um ponto do seu tipo abaixo do ponto do texto
+    anterior (assim as setas não se cruzam), o mais à direita (mais perto do texto) e na
+    altura mais parecida com a do texto.
+    """
+    alvos, limite = [], -math.inf
+    for y, t in zip(textos_y, tipos, strict=True):
+        opcoes = pontos.get(t) or []
+        abaixo = [q for q in opcoes if q.y > limite + 8] or opcoes
+        if not abaixo:
+            alvos.append(None)
+            continue
+        alvo = max(abaixo, key=lambda q: q.x - 1.5 * abs(q.y - y))
+        alvos.append(alvo)
+        limite = alvo.y
+    return alvos
+
+
+def _setas_das_pecas(pg, pr: PropostaCompleta, pontos: dict, x_texto: float, y0: float,
                      passo: float):
-    nomes = {"cima": "cima", "baixo": "baixo", "reforco": "reforco"}
+    ys = [y0 + i * passo for i in range(len(pr.lista))]
+    alvos = escolher_alvos([y - 5 for y in ys], [t for _, _, t in pr.lista], pontos)
     for i, (q, c, t) in enumerate(pr.lista):
         y = y0 + i * passo
         texto = f"{q} PEÇA{'S' if q > 1 else ''} COM {_mm(c)}mm"
         if t == "reforco":
             texto += " (REFORÇO)"
         _texto(pg, x_texto, y, texto, 15, ITALICO)
-        alvo = centro.get(nomes[t])
+        alvo = alvos[i]
         if alvo is not None:
             pg.draw_line((x_texto - 6, y - 5), (x_texto - 30, y - 5), color=PRETO, width=0.4)
             pg.draw_line((x_texto - 30, y - 5), alvo, color=PRETO, width=0.4)
@@ -366,8 +400,8 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     # isométrica com as setas das peças (embaixo à esquerda)
     area_iso = pymupdf.Rect(moldura.x0 + 60, moldura.y0 + 505, moldura.x0 + 420,
                             moldura.y1 - 25)
-    centro = _isometrica(pg, proposta, area_iso)
-    _setas_das_pecas(pg, proposta, centro, area_iso.x1 + 70, area_iso.y0 + 20, 42)
+    pontos = _isometrica(pg, proposta, area_iso)
+    _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 70, area_iso.y0 + 20, 42)
 
     _embalagem(pg, proposta, moldura.x0 + 700, moldura.y0 + 420)
     _revisoes(pg, cb, quando, moldura.x1, moldura.y0)

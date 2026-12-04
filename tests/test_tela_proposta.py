@@ -91,12 +91,22 @@ def test_corrigir_palete_existente(painel, tmp_path):
     assert numero_br(painel.campos["comp"].text()) == 2000  # aparece "2.000"
     assert painel.campos_carimbo["numero"].text() == "50-99-0002"
     assert "rev B" in painel.info_revisao.text()
+    assert not painel.botao_revisoes.isHidden()
+    # a pessoa corrige a revisão lida (OCR junta palavras): vale o que ela escreveu
+    janela = painel.conferir_revisoes(abrir=False)
+    assert janela.campos[0]["letra"].text() == "A"
+    janela.campos[0]["descricao"].setText("Emissão   inicial  corrigida")
+    janela.usar()
+    painel._existente.revisoes = janela.revisoes  # o que o "Usar estas revisões" faz
     painel.campos["comp"].setText("2150")  # a dimensão do item mudou
     painel.campos["pedido_kg"].setText("1000")
     painel.calcular()
     painel.campos_carimbo["aprovador"].setText("Beltrano")
     destino = painel.gerar_desenho(tmp_path / "saida")
     assert destino.name == "50-99-0002 rev B.pdf"
+    import pymupdf
+
+    assert "Emissão inicial corrigida" in pymupdf.open(destino)[0].get_text()
     painel.palete_novo()
     assert painel.info_revisao.isHidden() and painel.campos_carimbo["numero"].text() == ""
 
