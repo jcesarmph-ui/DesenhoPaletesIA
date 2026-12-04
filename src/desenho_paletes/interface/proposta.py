@@ -1,0 +1,877 @@
+"""Aba "Proposta": a pessoa digita a chapa e o pedido, o programa propõe o palete.
+
+Esquerda: caixa "Pedido" (campos + botão PROPOR PALETE). Direita: "Palete proposto" com o
+desenho da vista de cima (madeiras; **todo reforço hachurado**, regra do usuário para a
+marcenaria), o resumo e a lista de corte. A conta é do serviço `servicos.proposta`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from desenho_paletes.base.gerador import Pedido
+from desenho_paletes.interface.estilo import TEMAS
+from desenho_paletes.servicos.proposta import Ajustes, PropostaCompleta, propor
+
+# quem desenhou foi o modelo: "IA" na tabela de revisões e no carimbo; quem aprova é a
+# pessoa, que digita o próprio nome (usuário, 2026-12-04)
+DESENHISTA = "IA"
+
+CAMPOS = (  # (chave, rótulo, dica dentro do campo, inteiro?)
+    ("esp", "Espessura da chapa (mm)", "ex.: 1,50", False),
+    ("pedido_kg", "Peso total do pedido (kg)", "ex.: 2500", False),
+    ("larg", "Largura da chapa (mm)", "ex.: 1200", False),
+    ("comp", "Comprimento da chapa (mm)", "ex.: 2300", False),
+    ("paletes", "Quantidade de paletes", "1", True),
+    ("pilhas", "Pilhas por palete", "1", True),
+)
+POSICAO_CAMPO = {"esp": (0, 0), "pedido_kg": (0, 1), "larg": (1, 0), "comp": (1, 1),
+                 "paletes": (2, 0), "pilhas": (2, 1)}
+
+
+def numero_br(texto: str) -> float:
+    """Número escrito do jeito brasileiro: '1,50' → 1.5; '1.200' → 1200; '2.500,5' → 2500.5.
+    Ponto seguido de exatamente 3 dígitos (sem vírgula) é milhar; senão é decimal ('1.5')."""
+    texto = texto.strip().replace(" ", "")
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    elif texto.count(".") >= 1 and all(len(p) == 3 for p in texto.split(".")[1:]):
+        texto = texto.replace(".", "")
+    return float(texto)
+
+
+def _mm(v: float) -> str:
+    """1350.0 → '1.350'; 246.67 → '246,7' (ponto no milhar, vírgula no decimal)."""
+    texto = f"{v:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return texto[:-2] if texto.endswith(",0") else texto
+
+
+class DesenhoPalete(QWidget):
+    """Vista de cima do palete, em escala, com as cotas principais."""
+
+    def __init__(self, tema: str):
+        super().__init__()
+        self.tema = tema
+        self.proposta: PropostaCompleta | None = None
+        self.setMinimumSize(320, 320)
+
+    def mostrar(self, proposta: PropostaCompleta | None) -> None:
+        self.proposta = proposta
+        self.update()
+
+    def paintEvent(self, _evento):  # noqa: N802 (nome do Qt)
+        t = TEMAS[self.tema]
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.proposta:
+            p.setPen(QColor(t["dica"]))
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                       "Preencha o pedido e clique em PROPOR PALETE")
+            return
+        pr = self.proposta
+        margem = 60
+        escala = min((self.width() - 2 * margem) / pr.largura,
+                     (self.height() - 2 * margem) / pr.comprimento)
+        ox = (self.width() - pr.largura * escala) / 2
+        oy = (self.height() - pr.comprimento * escala) / 2
+
+        def ret(pc) -> QRectF:
+            # y do palete cresce para baixo na tela (ponta de cima = y 0)
+            return QRectF(ox + pc.x * escala, oy + pc.y * escala,
+                          pc.largura * escala, pc.comprimento * escala)
+
+        linha = QPen(QColor(t["texto"]), 1.4)
+        for tipo in ("baixo", "cima", "reforco"):  # de baixo para cima, como é montado
+            for pc in (pc for pc in pr.pecas if pc.tipo == tipo):
+                p.setPen(linha)
+                if tipo == "reforco":
+                    p.setBrush(QBrush(QColor(t["destaque"]), Qt.BrushStyle.BDiagPattern))
+                else:
+                    p.setBrush(QColor(t["caixa"]))
+                p.drawRect(ret(pc))
+        # cotas: largura em cima, comprimento à esquerda
+        p.setPen(QPen(QColor(t["dica"]), 1))
+        p.setFont(QFont("Consolas", 10))
+        larg_px, comp_px = pr.largura * escala, pr.comprimento * escala
+        p.drawLine(int(ox), int(oy - 20), int(ox + larg_px), int(oy - 20))
+        p.drawText(QRectF(ox, oy - 44, larg_px, 20), Qt.AlignmentFlag.AlignCenter,
+                   _mm(pr.largura))
+        p.drawLine(int(ox - 20), int(oy), int(ox - 20), int(oy + comp_px))
+        p.save()
+        p.translate(ox - 26, oy + comp_px / 2)
+        p.rotate(-90)
+        p.drawText(QRectF(-60, -20, 120, 20), Qt.AlignmentFlag.AlignCenter,
+                   _mm(pr.comprimento))
+        p.restore()
+
+
+class PainelProposta(QWidget):
+    def __init__(self, tema: str, pasta_dados: Path | None = None, modelo=None, repo=None,
+                 ao_criar_regra=None, cliente_ia=None):
+        super().__init__()
+        self._cliente_ia = cliente_ia  # Ollama (None = cria um na 1ª mensagem)
+        self._conversa: list[tuple[str, str]] = []  # ("pessoa" | "ia", texto)
+        self._regra_sugerida: dict | None = None
+        self._sinais_ia = _SinaisIA()
+        self._sinais_ia.respondeu.connect(self._ia_respondeu)
+        self._sinais_ia.falhou.connect(self._ia_falhou)
+        self._repo = repo  # manual de regras (lição vira regra)
+        self._ao_criar_regra = ao_criar_regra  # a janela recarrega a lista do manual
+        self._modelo = modelo
+        self._pasta_dados = pasta_dados
+        if modelo is None and pasta_dados and (pasta_dados / "modelo_palete.joblib").exists():
+            try:
+                from desenho_paletes.rede.modelo import carregar
+
+                self._modelo = carregar(pasta_dados / "modelo_palete.joblib")
+            except Exception:  # rede antiga ou corrompida: segue só com as regras
+                self._modelo = None
+        self.proposta: PropostaCompleta | None = None
+        self._existente = None  # desenho sendo corrigido (servicos.revisao.DesenhoExistente)
+        self._pedido: Pedido | None = None
+        self.ajustes = Ajustes()  # o que a pessoa mudou na proposta (ciclo de aprendizado)
+        self._montar(tema)
+
+    # ---------- montagem ----------
+    def _montar(self, tema: str) -> None:
+        corpo = QHBoxLayout(self)
+        corpo.setContentsMargins(0, 0, 0, 0)
+        corpo.setSpacing(12)
+
+        pedido = QGroupBox("Pedido")
+        lp = QVBoxLayout(pedido)
+        linha_rev = QHBoxLayout()
+        self.botao_corrigir = QPushButton("Corrigir palete existente")
+        self.botao_corrigir.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_corrigir.setToolTip("Abrir um desenho já feito, trocar as medidas do item "
+                                       "e gerar a próxima revisão")
+        self.botao_corrigir.clicked.connect(self._escolher_existente)
+        linha_rev.addWidget(self.botao_corrigir, 1)
+        self.botao_novo = QPushButton("Palete novo")
+        self.botao_novo.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_novo.setToolTip("Sair da correção e fazer um palete novo (revisão A)")
+        self.botao_novo.clicked.connect(self.palete_novo)
+        self.botao_novo.hide()
+        linha_rev.addWidget(self.botao_novo)
+        self.botao_revisoes = QPushButton("Conferir revisões")
+        self.botao_revisoes.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_revisoes.setToolTip("Ver e corrigir a tabela de revisões lida do desenho "
+                                       "(a leitura da imagem às vezes junta palavras)")
+        self.botao_revisoes.clicked.connect(lambda: self.conferir_revisoes())
+        self.botao_revisoes.hide()
+        linha_rev.addWidget(self.botao_revisoes)
+        lp.addLayout(linha_rev)
+        self.info_revisao = QLabel()
+        self.info_revisao.setObjectName("aviso")
+        self.info_revisao.setWordWrap(True)
+        self.info_revisao.hide()  # só ocupa lugar quando tem texto
+        lp.addWidget(self.info_revisao)
+        self.campos: dict[str, QLineEdit] = {}
+        # duas colunas: sobra lugar para a conversa com a IA
+        grade_campos = QGridLayout()
+        grade_campos.setHorizontalSpacing(10)
+        grade_campos.setVerticalSpacing(2)
+        for chave, rotulo, dica, _ in CAMPOS:
+            r = QLabel(rotulo.upper())
+            r.setObjectName("rotulo")
+            campo = QLineEdit()
+            campo.setPlaceholderText(dica)
+            campo.returnPressed.connect(self.calcular)
+            self.campos[chave] = campo
+            linha, coluna = POSICAO_CAMPO[chave]
+            grade_campos.addWidget(r, linha * 2, coluna)
+            grade_campos.addWidget(campo, linha * 2 + 1, coluna)
+        lp.addLayout(grade_campos)
+        self.campos["paletes"].setText("1")
+        self.campos["pilhas"].setText("1")
+        lp.addSpacing(8)
+        self._montar_conversa(lp)
+        self.erro = QLabel()
+        self.erro.setObjectName("erro")
+        self.erro.setWordWrap(True)
+        self.erro.hide()  # só ocupa lugar quando tem texto
+        lp.addWidget(self.erro)
+        self.botao = QPushButton("PROPOR PALETE")
+        self.botao.setObjectName("principal")
+        self.botao.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao.clicked.connect(self.calcular)
+        lp.addWidget(self.botao)
+        self.origem = QLabel()
+        self.origem.setObjectName("dica")
+        self.origem.setWordWrap(True)
+        lp.addWidget(self.origem)
+        corpo.addWidget(pedido, 30)
+
+        resultado = QGroupBox("Palete proposto")
+        lr = QHBoxLayout(resultado)
+        self.desenho = DesenhoPalete(tema)
+        lr.addWidget(self.desenho, 60)
+        lado = QVBoxLayout()
+        self.resumo = QGridLayout()
+        self.resumo.setVerticalSpacing(6)
+        self._valores: dict[str, QLabel] = {}
+        for i, (chave, rotulo) in enumerate((
+            ("tamanho", "Palete"), ("grade", "Pilhas"), ("chapas", "Chapas por pilha"),
+            ("altura", "Altura total"), ("peso_palete", "Peso do palete"),
+            ("peso_total", "Peso por palete"), ("reforco", "Reforço"),
+        )):
+            r = QLabel(rotulo.upper())
+            r.setObjectName("rotulo")
+            v = QLabel("—")
+            v.setStyleSheet("font-weight: bold;")
+            self.resumo.addWidget(r, i, 0)
+            self.resumo.addWidget(v, i, 1)
+            self._valores[chave] = v
+        lado.addLayout(self.resumo)
+        titulo_lista = QLabel("LISTA DE CORTE")
+        titulo_lista.setObjectName("rotulo")
+        lado.addSpacing(10)
+        lado.addWidget(titulo_lista)
+        self.lista = QLabel("—")
+        self.lista.setStyleSheet("font-weight: bold;")
+        self.lista.setWordWrap(True)
+        lado.addWidget(self.lista)
+        self.aviso = QLabel()
+        self.aviso.setObjectName("aviso")
+        self.aviso.setWordWrap(True)
+        self.aviso.hide()
+        lado.addWidget(self.aviso)
+        lado.addSpacing(10)
+        titulo_ajuste = QLabel("AJUSTAR A PROPOSTA")
+        titulo_ajuste.setObjectName("rotulo")
+        lado.addWidget(titulo_ajuste)
+        grade_ajuste = QGridLayout()
+        self.botoes_ajuste: dict[str, QPushButton] = {}
+        for i, (chave, texto, dica, campo, passo) in enumerate((
+            ("mais_madeira", "+ madeira", "Precisa de mais apoio: uma madeira de cima a mais "
+             "(por pilha, quando há várias)", "madeiras", 1),
+            ("menos_madeira", "− madeira", "Reforçado demais: uma madeira de cima a menos",
+             "madeiras", -1),
+            ("mais_reforco", "+ reforço", "Precisa de mais reforço entre as madeiras",
+             "reforco", 1),
+            ("menos_reforco", "− reforço", "Reforçado demais: menos reforço (gasta menos "
+             "madeira)", "reforco", -1),
+        )):
+            b = QPushButton(texto)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(dica)
+            b.setEnabled(False)
+            b.clicked.connect(lambda _=False, c=campo, d=passo: self.ajustar(c, d))
+            grade_ajuste.addWidget(b, i // 2, i % 2)
+            self.botoes_ajuste[chave] = b
+        self.botao_juntas = QPushButton("Duas madeiras juntas entre pilhas")
+        self.botao_juntas.setCheckable(True)
+        self.botao_juntas.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_juntas.setToolTip("Quando a madeira do meio não aguenta: uma madeira de "
+                                     "cada pilha, encostadas")
+        self.botao_juntas.toggled.connect(self._trocar_juntas)
+        self.botao_juntas.hide()  # só com mais de uma pilha lado a lado
+        grade_ajuste.addWidget(self.botao_juntas, 2, 0, 1, 2)
+        self.botao_licao = QPushButton("Registrar lição")
+        self.botao_licao.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_licao.setToolTip("Palete que quebrou, fez barriga ou saiu reforçado demais: "
+                                    "vira regra no manual e a rede aprende com a correção")
+        self.botao_licao.clicked.connect(lambda: self.registrar_licao())
+        self.botao_licao.setVisible(self._repo is not None)
+        grade_ajuste.addWidget(self.botao_licao, 3, 0, 1, 2)
+        self.resultado_licao = QLabel()
+        self.resultado_licao.setObjectName("ok")
+        self.resultado_licao.setWordWrap(True)
+        self.resultado_licao.hide()  # só ocupa lugar quando tem texto
+        grade_ajuste.addWidget(self.resultado_licao, 4, 0, 1, 2)
+        lado.addLayout(grade_ajuste)
+        self.info_ajustes = QLabel()
+        self.info_ajustes.setObjectName("dica")
+        self.info_ajustes.setWordWrap(True)
+        self.info_ajustes.hide()  # só ocupa lugar quando tem texto
+        lado.addWidget(self.info_ajustes)
+        lado.addStretch(1)
+        # carimbo do desenho: quem aprova é quem libera o desenho para a marcenaria
+        carimbo = QGridLayout()
+        carimbo.setVerticalSpacing(4)
+        self.campos_carimbo: dict[str, QLineEdit] = {}
+        for i, (chave, rotulo, dica) in enumerate((
+            ("numero", "Nº do desenho", "ex.: 50-99-1124"),
+            ("produto", "Nº do produto", "ex.: 99-1124 (BLK000087)"),
+            ("aprovador", "Aprovado por", "nome de quem aprovou a proposta"),
+            ("descricao", "Descrição da revisão", "Emissão inicial"),
+        )):
+            r = QLabel(rotulo.upper())
+            r.setObjectName("rotulo")
+            campo = QLineEdit()
+            campo.setPlaceholderText(dica)
+            carimbo.addWidget(r, i, 0)
+            carimbo.addWidget(campo, i, 1)
+            self.campos_carimbo[chave] = campo
+        lado.addLayout(carimbo)
+        linha_pdf = QHBoxLayout()
+        self.botao_pdf = QPushButton("GERAR DESENHO")
+        self.botao_pdf.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_pdf.setEnabled(False)  # só depois de ter proposta
+        self.botao_pdf.clicked.connect(lambda: self.gerar_desenho())
+        linha_pdf.addWidget(self.botao_pdf)
+        self.resultado_pdf = QLabel()
+        self.resultado_pdf.setWordWrap(True)
+        self.resultado_pdf.hide()
+        linha_pdf.addWidget(self.resultado_pdf, 1)
+        lado.addLayout(linha_pdf)
+        linha_salvar = QHBoxLayout()
+        self.botao_dxf = QPushButton("Salvar DXF para o ZWCAD")
+        self.botao_dxf.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_dxf.setEnabled(False)  # só depois de ter proposta
+        self.botao_dxf.clicked.connect(self._escolher_e_salvar)
+        linha_salvar.addWidget(self.botao_dxf)
+        self.resultado_dxf = QLabel()
+        self.resultado_dxf.setWordWrap(True)
+        self.resultado_dxf.hide()
+        linha_salvar.addWidget(self.resultado_dxf, 1)
+        lado.addLayout(linha_salvar)
+        lr.addLayout(lado, 40)
+        corpo.addWidget(resultado, 70)
+        self._mostrar_origem()
+
+    def _montar_conversa(self, lp: QVBoxLayout) -> None:
+        """Conversa com a IA local (Ollama): corrige a proposta e sugere regras."""
+        titulo = QLabel("CONVERSA COM A IA (NO PRÓPRIO PC)")
+        titulo.setObjectName("rotulo")
+        titulo.setToolTip("IA de linguagem do Ollama, rodando neste computador: nada sai do PC")
+        lp.addWidget(titulo)
+        # conversa como num aplicativo de mensagens: a pessoa à direita, a IA à esquerda,
+        # cada uma com o seu balão; o que o programa fez aparece no meio, em cinza
+        self.historico_ia = QScrollArea()
+        self.historico_ia.setObjectName("conversa")
+        self.historico_ia.setWidgetResizable(True)
+        self.historico_ia.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.historico_ia.setMinimumHeight(150)  # a regra sugerida não espreme a conversa
+        dentro = QWidget()
+        dentro.setObjectName("conversa_dentro")
+        self._falas = QVBoxLayout(dentro)
+        self._falas.setSpacing(6)
+        self._falas.setContentsMargins(8, 8, 8, 8)
+        self._vazio_ia = QLabel(
+            'Diga o que achou da proposta, do seu jeito. Ex.: "esse palete quebrou com 1,5 t", '
+            '"está reforçado demais", "usa duas madeiras juntas no meio".')
+        self._vazio_ia.setObjectName("dica")
+        self._vazio_ia.setWordWrap(True)
+        self._falas.addWidget(self._vazio_ia)
+        self._falas.addStretch(1)
+        self.historico_ia.setWidget(dentro)
+        self._textos_conversa: list[str] = []
+        lp.addWidget(self.historico_ia, 1)
+        linha = QHBoxLayout()
+        self.campo_ia = QLineEdit()
+        self.campo_ia.setPlaceholderText("Escreva para a IA e aperte Enter")
+        self.campo_ia.returnPressed.connect(lambda: self.enviar_para_ia())
+        linha.addWidget(self.campo_ia, 1)
+        self.botao_ia = QPushButton("Enviar")
+        self.botao_ia.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_ia.clicked.connect(lambda: self.enviar_para_ia())
+        linha.addWidget(self.botao_ia)
+        lp.addLayout(linha)
+        self.status_ia = QLabel()
+        self.status_ia.setObjectName("dica")
+        self.status_ia.setWordWrap(True)
+        self.status_ia.hide()  # só ocupa lugar quando tem texto
+        lp.addWidget(self.status_ia)
+        # regra que a IA sugeriu: só entra no manual se a pessoa aprovar
+        self.caixa_regra = QWidget()
+        lr = QVBoxLayout(self.caixa_regra)
+        lr.setContentsMargins(0, 0, 0, 0)
+        self.texto_regra = QLabel()
+        self.texto_regra.setObjectName("aviso")
+        self.texto_regra.setWordWrap(True)
+        lr.addWidget(self.texto_regra)
+        botoes = QHBoxLayout()
+        self.botao_aprovar_regra = QPushButton("Aprovar e pôr no manual")
+        self.botao_aprovar_regra.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_aprovar_regra.clicked.connect(self.aprovar_regra_sugerida)
+        self.botao_descartar_regra = QPushButton("Descartar")
+        self.botao_descartar_regra.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_descartar_regra.clicked.connect(self._descartar_regra)
+        botoes.addWidget(self.botao_aprovar_regra, 1)
+        botoes.addWidget(self.botao_descartar_regra)
+        lr.addLayout(botoes)
+        self.caixa_regra.hide()
+        lp.addWidget(self.caixa_regra)  # embaixo da conversa (a coluna da direita já é cheia)
+
+    def _mostrar_origem(self) -> None:
+        self.origem.setText(
+            "Proposta pelas regras do manual + rede neural treinada com os desenhos."
+            if self._modelo else
+            "Rede neural ainda não treinada: proposta só pelas regras do manual.")
+
+    def aplicar_tema(self, tema: str) -> None:
+        self.desenho.tema = tema
+        self.desenho.update()
+
+    # ---------- ação ----------
+    def _ler(self) -> Pedido:
+        valores = {}
+        for chave, rotulo, _, inteiro in CAMPOS:
+            texto = self.campos[chave].text().strip()
+            try:
+                valor = int(texto) if inteiro else numero_br(texto)
+            except ValueError:
+                raise ValueError(f"{rotulo}: digite um número.") from None
+            if valor <= 0:
+                raise ValueError(f"{rotulo}: precisa ser maior que zero.")
+            valores[chave] = valor
+        return Pedido(**valores)
+
+    def calcular(self) -> None:
+        """PROPOR PALETE: proposta nova, sem ajustes."""
+        try:
+            pedido = self._ler()
+        except ValueError as erro:
+            self.erro.setText(str(erro))
+            self.erro.show()
+            return
+        self._pedido = pedido
+        self.ajustes = Ajustes()
+        self.botao_juntas.blockSignals(True)
+        self.botao_juntas.setChecked(False)
+        self.botao_juntas.blockSignals(False)
+        self._propor()
+
+    def ajustar(self, campo: str, passo: int) -> None:
+        """+/− madeira ou reforço: a pessoa corrige e o programa propõe de novo."""
+        if not self._pedido:
+            return
+        atual = getattr(self.ajustes, campo)
+        self.ajustes = Ajustes(**{**self.ajustes.__dict__, campo: atual + passo})
+        self._propor()
+
+    def _trocar_juntas(self, marcado: bool) -> None:
+        if self._pedido:
+            self.ajustes = Ajustes(**{**self.ajustes.__dict__, "juntas": marcado})
+            self._propor()
+
+    def _propor(self) -> None:
+        try:
+            self.proposta = propor(self._pedido, self._modelo, self.ajustes)
+        except ValueError as erro:
+            self.erro.setText(str(erro))
+            self.erro.show()
+            return
+        self.erro.hide()
+        pr = self.proposta
+        v = self._valores
+        v["tamanho"].setText(f"{_mm(pr.largura)} × {_mm(pr.comprimento)} mm")
+        v["grade"].setText(f"{pr.grade[0] * pr.grade[1]} ({pr.grade[0]} na largura × "
+                           f"{pr.grade[1]} no comprimento)")
+        v["chapas"].setText(str(pr.chapas_por_pilha))
+        v["altura"].setText(f"{_mm(pr.altura_total)} mm")
+        v["peso_palete"].setText(f"{_mm(pr.peso_palete_kg)} kg")
+        v["peso_total"].setText(f"{_mm(pr.peso_por_palete_kg)} kg")
+        tem_reforco = any(t == "reforco" for _, _, t in pr.lista)
+        if self.ajustes.reforco:
+            v["reforco"].setText("sim — ajustado" if tem_reforco else "não — ajustado")
+        elif pr.chance_reforco is None:
+            v["reforco"].setText("sem rede (as regras não pedem)")
+        elif pr.padrao_reforco:
+            v["reforco"].setText(f"sim — chance {pr.chance_reforco:.0%}")
+        else:
+            v["reforco"].setText(f"não — chance {pr.chance_reforco:.0%}")
+        nomes = {"cima": "madeira de cima", "baixo": "madeira de baixo", "reforco": "reforço"}
+        self.lista.setText("\n".join(f"{q} × {_mm(c)} mm — {nomes[t]}" for q, c, t in pr.lista))
+        if pr.avisos:
+            self.aviso.setText("\n".join(pr.avisos))
+            self.aviso.show()
+        else:
+            self.aviso.hide()
+        self.desenho.mostrar(pr)
+        for b in self.botoes_ajuste.values():
+            b.setEnabled(True)
+        self.botao_juntas.setVisible(pr.colunas > 1)
+        texto = pr.ajustes.texto()
+        self.info_ajustes.setText(f"Ajustes feitos: {texto}. Ao gerar o desenho, a rede "
+                                  "aprende com eles." if texto else "")
+        self.info_ajustes.setVisible(bool(texto))
+        self.botao_dxf.setEnabled(True)
+        self.resultado_dxf.hide()
+        self.botao_pdf.setEnabled(True)
+        self.resultado_pdf.hide()
+
+    # ---------- DXF ----------
+    def _pasta_desenhos(self) -> Path:
+        return (self._pasta_dados or Path.cwd()) / "desenhos_gerados"
+
+    def _escolher_e_salvar(self) -> None:
+        pr = self.proposta
+        if not pr:
+            return
+        sugestao = self._pasta_desenhos() / (
+            f"palete_{pr.largura:.0f}x{pr.comprimento:.0f}_{pr.pedido.pedido_kg:.0f}kg.dxf")
+        caminho, _ = QFileDialog.getSaveFileName(
+            self, "Salvar desenho do palete", str(sugestao), "Desenho DXF (*.dxf)")
+        if caminho:
+            self.salvar_dxf(Path(caminho))
+
+    def salvar_dxf(self, caminho: Path) -> bool:
+        """Grava o DXF e mostra ✔ verde (salvou) ou ✖ vermelho (não salvou) ao lado do botão."""
+        try:
+            from desenho_paletes.desenho.gerar_dxf import gerar_dxf
+
+            gerar_dxf(self.proposta, caminho)
+        except Exception as erro:  # disco cheio, pasta sem permissão, arquivo aberto…
+            self.resultado_dxf.setObjectName("erro")
+            self.resultado_dxf.setText(f"✖ Não salvou: {erro}")
+            ok = False
+        else:
+            self.resultado_dxf.setObjectName("ok")
+            self.resultado_dxf.setText(f"✔ Salvo: {caminho.name}")
+            self.resultado_dxf.setToolTip(str(caminho))
+            ok = True
+        _mostrar_resultado(self.resultado_dxf)
+        return ok
+
+    # ---------- corrigir palete existente (revisão) ----------
+    def _escolher_existente(self) -> None:
+        inicio = (self._pasta_dados or Path.cwd()) / "Desenhos de paletes"
+        caminho, _ = QFileDialog.getOpenFileName(
+            self, "Desenho a corrigir", str(inicio if inicio.exists() else Path.cwd()),
+            "Desenho PDF (*.pdf)")
+        if caminho:
+            self.abrir_para_corrigir(Path(caminho))
+
+    def abrir_para_corrigir(self, pdf: Path, ocr=None) -> bool:
+        """Lê o desenho (número, revisão, medidas e tabela de revisões) e prepara a correção."""
+        from PySide6.QtWidgets import QApplication
+
+        from desenho_paletes.servicos.revisao import abrir_existente
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # o OCR leva uns segundos
+        try:
+            ex = abrir_existente(pdf, ocr)
+        except Exception as erro:
+            self.erro.setText(f"Não deu para abrir o desenho: {erro}")
+            self.erro.show()
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._existente = ex
+        self.erro.hide()
+        if ex.item:
+            for chave, valor in zip(("esp", "larg", "comp"), ex.item, strict=True):
+                self.campos[chave].setText(_mm(valor))
+        if ex.pedido_kg:
+            self.campos["pedido_kg"].setText(str(ex.pedido_kg))
+        self.campos_carimbo["numero"].setText(ex.numero)
+        self.campos_carimbo["descricao"].setText("Adequado conforme novas dimensões")
+        antes = (f"{_mm(ex.item[0])} x {_mm(ex.item[1])} x {_mm(ex.item[2])}"
+                 if ex.item else "medida não lida")
+        self.info_revisao.setText(
+            f"Corrigindo {ex.numero} rev {ex.revisao} ({antes}) → vai sair a rev "
+            f"{ex.proxima}. Confira as revisões lidas, digite as novas medidas e clique em "
+            "PROPOR PALETE.")
+        self.info_revisao.show()
+        self.botao_novo.show()
+        self.botao_revisoes.show()
+        self.campos["esp"].setFocus()
+        return True
+
+    def conferir_revisoes(self, abrir: bool = True):
+        """Abre a tabela de revisões lida do desenho para a pessoa corrigir (OCR)."""
+        from desenho_paletes.interface.revisoes import JanelaRevisoes
+
+        if not self._existente:
+            return None
+        janela = JanelaRevisoes(self, self._existente.revisoes)
+        if abrir and janela.exec():
+            self._existente.revisoes = janela.revisoes
+        return janela
+
+    def palete_novo(self) -> None:
+        self._existente = None
+        self.info_revisao.hide()
+        self.botao_novo.hide()
+        self.botao_revisoes.hide()
+        self.campos_carimbo["numero"].clear()
+        self.campos_carimbo["descricao"].clear()
+
+    # ---------- PDF (GERAR DESENHO) ----------
+    def gerar_desenho(self, pasta: Path | None = None) -> Path | None:
+        """Gera o PDF igual aos desenhos da empresa na pasta de desenhos, com ✔ / ✖ ao lado."""
+
+        from desenho_paletes.desenho.gerar_pdf import Carimbo, gerar_pdf
+
+        if not self.proposta:
+            return None
+        dados = {k: c.text().strip() for k, c in self.campos_carimbo.items()}
+        faltando = [n for k, n in (("numero", "Nº do desenho"), ("aprovador", "Aprovado por"))
+                    if not dados[k]]
+        destino = None
+        if faltando:
+            self.resultado_pdf.setObjectName("erro")
+            self.resultado_pdf.setText("✖ Falta preencher: " + ", ".join(faltando))
+        else:
+            try:
+                from desenho_paletes.servicos.revisao import nome_do_arquivo
+
+                ex = self._existente
+                letra = ex.proxima if ex else "A"
+                descricao = dados["descricao"] or (
+                    "Adequado conforme novas dimensões" if ex else "Emissão inicial")
+                cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
+                             desenhista=DESENHISTA, aprovador=dados["aprovador"],
+                             revisao=letra, descricao_revisao=descricao,
+                             anteriores=list(ex.revisoes) if ex else [])
+                from desenho_paletes.servicos import embalagem as fechamento
+
+                raiz = self._pasta_dados or Path.cwd()
+                pr = self.proposta
+                # palete fechado: o desenho do exemplo de carga fechada que mais se encaixa
+                sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura)
+                destino = gerar_pdf(
+                    pr, (pasta or self._pasta_desenhos()) / nome_do_arquivo(dados["numero"], letra),
+                    cb, raiz / "logo_mg_escuro.png", sug.desenho)
+                # aprovado: a embalagem dele entra no "banco" para os próximos
+                fechamento.registrar_aprovada(raiz, pr.comprimento, pr.largura, sug,
+                                              destino.stem)
+            except Exception as erro:  # pasta sem permissão, PDF aberto no leitor…
+                self.resultado_pdf.setObjectName("erro")
+                self.resultado_pdf.setText(f"✖ Não gerou: {erro}")
+                destino = None
+            else:
+                self.resultado_pdf.setObjectName("ok")
+                self.resultado_pdf.setText(f"✔ Desenho gerado: {destino.name}"
+                                           + self._aprender(destino.stem))
+                self.resultado_pdf.setToolTip(str(destino))
+        _mostrar_resultado(self.resultado_pdf)
+        return destino
+
+    # ---------- conversa com a IA (Ollama) ----------
+    def _cliente(self):
+        if self._cliente_ia is None:
+            from desenho_paletes.servicos.conversa import MODELO_PADRAO, ClienteOllama
+
+            arquivo = (self._pasta_dados or Path.cwd()) / "ia_modelo.txt"  # trocar o modelo
+            nome = arquivo.read_text(encoding="utf-8").strip() if arquivo.exists() else ""
+            self._cliente_ia = ClienteOllama(nome or MODELO_PADRAO)
+        return self._cliente_ia
+
+    def _escrever(self, quem: str, texto: str) -> None:
+        """Uma fala na conversa: Você = balão à direita; IA = balão à esquerda."""
+        from PySide6.QtCore import QTimer
+
+        self._vazio_ia.hide()
+        self._textos_conversa.append(f"{quem}: {texto}")
+        bloco = QVBoxLayout()
+        bloco.setSpacing(1)
+        if quem == "Programa":
+            fala = QLabel(f"Programa: {texto}")
+            fala.setObjectName("fala_programa")
+            fala.setWordWrap(True)
+            fala.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            bloco.addWidget(fala)
+        else:
+            pessoa = quem == "Você"
+            lado = Qt.AlignmentFlag.AlignRight if pessoa else Qt.AlignmentFlag.AlignLeft
+            nome = QLabel(quem)
+            nome.setObjectName("quem")
+            bloco.addWidget(nome, 0, lado)
+            balao = QLabel(texto)
+            balao.setObjectName("balao_pessoa" if pessoa else "balao_ia")
+            balao.setWordWrap(True)
+            balao.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            linha = QHBoxLayout()
+            if pessoa:  # quem escreve fica à direita, como nos aplicativos de mensagem
+                linha.addStretch(1)
+            linha.addWidget(balao, 4)
+            if not pessoa:
+                linha.addStretch(1)
+            bloco.addLayout(linha)
+        self._falas.insertLayout(self._falas.count() - 1, bloco)  # antes do espaço do fim
+        barra = self.historico_ia.verticalScrollBar()
+        QTimer.singleShot(0, lambda: barra.setValue(barra.maximum()))  # rola até a última
+
+    def texto_da_conversa(self) -> str:
+        """A conversa toda em texto (para conferir nos testes)."""
+        return "\n".join(self._textos_conversa)
+
+    def enviar_para_ia(self, texto: str | None = None, em_segundo_plano: bool = True) -> None:
+        """Manda a frase para a IA. Em segundo plano a tela não congela enquanto ela pensa."""
+        texto = (texto if texto is not None else self.campo_ia.text()).strip()
+        if not texto or not self.botao_ia.isEnabled():
+            return
+        from desenho_paletes.servicos.conversa import montar_mensagens
+
+        self.campo_ia.clear()
+        self._conversa.append(("pessoa", texto))
+        self._escrever("Você", texto)
+        regras = self._repo.listar() if self._repo is not None else []
+        mensagens = montar_mensagens(self._conversa, self.proposta, regras)
+        cliente = self._cliente()
+        self.botao_ia.setEnabled(False)
+        self.status_ia.setObjectName("dica")
+        self.status_ia.setText(f"⏳ A IA ({cliente.modelo}) está pensando — neste PC leva de "
+                               "10 segundos a 1 minuto.")
+        _mostrar_resultado(self.status_ia)
+
+        def trabalhar():
+            try:
+                self._sinais_ia.respondeu.emit(cliente.conversar(mensagens))
+            except Exception as erro:  # Ollama fora do ar, modelo não baixado, demorou demais
+                self._sinais_ia.falhou.emit(str(erro))
+
+        if em_segundo_plano:
+            import threading
+
+            threading.Thread(target=trabalhar, daemon=True).start()
+        else:
+            trabalhar()
+
+    def _ia_falhou(self, erro: str) -> None:
+        self.botao_ia.setEnabled(True)
+        self._conversa.pop()  # a pergunta não teve resposta: pode mandar de novo
+        self.status_ia.setObjectName("erro")
+        self.status_ia.setText(f"✖ {erro}")
+        _mostrar_resultado(self.status_ia)
+
+    def _ia_respondeu(self, resposta) -> None:
+        self.botao_ia.setEnabled(True)
+        self.status_ia.hide()
+        self._conversa.append(("ia", resposta.texto))
+        self._escrever("IA", resposta.texto)
+        if resposta.tem_ajuste() and self._pedido is not None:
+            a = self.ajustes
+            self.ajustes = Ajustes(
+                a.madeiras + resposta.madeiras, a.reforco + resposta.reforco,
+                a.juntas if resposta.juntas is None else resposta.juntas)
+            self.botao_juntas.blockSignals(True)
+            self.botao_juntas.setChecked(self.ajustes.juntas)
+            self.botao_juntas.blockSignals(False)
+            self._propor()
+            feitos = Ajustes(resposta.madeiras, resposta.reforco, bool(resposta.juntas))
+            texto = feitos.texto() or "uma madeira no meio entre pilhas"
+            self._escrever("Programa", f"proposta refeita ({texto}).")
+        if resposta.regra:
+            self._regra_sugerida = resposta.regra
+            r = resposta.regra
+            # o "por quê" fica na dica do mouse (a coluna da direita é curta); vai inteiro
+            # para o manual quando a pessoa aprova
+            self.texto_regra.setText(f"Regra sugerida pela IA: {r['titulo']}\n{r['regra']}")
+            self.texto_regra.setToolTip(f"Por quê: {r['motivo']}" if r["motivo"] else "")
+            self.botao_aprovar_regra.setEnabled(self._repo is not None)
+            self.caixa_regra.show()
+
+    def aprovar_regra_sugerida(self) -> None:
+        """A pessoa aprovou: a regra entra no manual (a IA nunca grava sozinha)."""
+        import getpass
+        from datetime import datetime
+
+        r = self._regra_sugerida
+        if not r or self._repo is None:
+            return
+        quem = getpass.getuser()
+        conversa = " / ".join(t for q, t in self._conversa if q == "pessoa")
+        try:
+            regra = self._repo.criar(
+                quem, r["titulo"], r["regra"], motivo=r["motivo"],
+                exemplo=f'Da conversa: "{conversa}"',
+                origem=f"Conversa com a IA, aprovada por {quem} em {datetime.now():%d/%m/%Y}"
+                       + (f" — {r['tipo']}" if r["tipo"] else ""))
+        except Exception as erro:  # banco ocupado…
+            self.status_ia.setObjectName("erro")
+            self.status_ia.setText(f"✖ Não salvou a regra: {erro}")
+            _mostrar_resultado(self.status_ia)
+            return
+        self._descartar_regra()
+        self._escrever("Programa", f"regra nº {regra.id} salva no manual.")
+        if self._ao_criar_regra:
+            self._ao_criar_regra()
+
+    def _descartar_regra(self) -> None:
+        self._regra_sugerida = None
+        self.caixa_regra.hide()
+
+    # ---------- lição ----------
+    def registrar_licao(self, abrir: bool = True):
+        """Abre a janela "Registrar lição" (abrir=False devolve a janela sem mostrar: testes)."""
+        from desenho_paletes.interface.licao import JanelaLicao
+
+        janela = JanelaLicao(self, self.proposta, self._gravar_licao)
+        if not abrir:
+            return janela
+        if janela.exec() and janela.mensagem:
+            self.mostrar_licao_salva(janela.mensagem)
+        return janela
+
+    def mostrar_licao_salva(self, texto: str) -> None:
+        self.resultado_licao.setText(texto)
+        _mostrar_resultado(self.resultado_licao)
+
+    def _gravar_licao(self, licao, corrigir: bool) -> str:
+        import getpass
+
+        from desenho_paletes.servicos.licao import registrar_licao
+
+        original = None
+        if corrigir:
+            original = propor(self._pedido, self._modelo)  # o que o programa tinha proposto
+        regra = registrar_licao(self._repo, self._pasta_dados or Path.cwd(), licao,
+                                getpass.getuser(), self.proposta if corrigir else None, original)
+        if self._ao_criar_regra:
+            self._ao_criar_regra()
+        texto = f"✔ Lição salva como regra nº {regra.id} no manual"
+        return texto + (self._retreinar() if corrigir else ".")
+
+    def _retreinar(self) -> str:
+        from PySide6.QtWidgets import QApplication
+
+        from desenho_paletes.rede.modelo import carregar
+        from desenho_paletes.servicos import aprendizado
+
+        pasta = self._pasta_dados or Path.cwd()
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            desenhos, aprovados = aprendizado.retreinar(pasta)
+            self._modelo = carregar(pasta / aprendizado.MODELO)
+        except Exception as erro:
+            return f" — guardado como exemplo; a rede não retreinou: {erro}"
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._mostrar_origem()
+        return (f" — guardado como exemplo; rede retreinada com {desenhos} desenhos + "
+                f"{aprovados} aprovados.")
+
+    def _aprender(self, arquivo: str) -> str:
+        """Palete aprovado vira exemplo e a rede é retreinada (segundos). Devolve o texto
+        que vai junto do ✔; um erro aqui nunca desfaz o desenho já gerado."""
+        import getpass
+
+        from desenho_paletes.servicos import aprendizado
+
+        try:
+            aprendizado.registrar(self._pasta_dados or Path.cwd(), self.proposta, arquivo,
+                                  getpass.getuser())
+        except Exception as erro:  # aprovados.csv aberto no Excel…
+            return f" — ✖ não guardou como exemplo: {erro}"
+        return self._retreinar()
+
+class _SinaisIA(QObject):
+    """Leva a resposta da IA (que chega noutra thread) de volta para a tela."""
+
+    respondeu = Signal(object)
+    falhou = Signal(str)
+
+
+def _mostrar_resultado(rotulo: QLabel) -> None:
+    rotulo.style().unpolish(rotulo)
+    rotulo.style().polish(rotulo)
+    rotulo.show()

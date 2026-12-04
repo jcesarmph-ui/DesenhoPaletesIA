@@ -25,7 +25,9 @@ _NUMERO = re.compile(r"^\d+(?:[.,]\d+)?$")
 _CODIGO = re.compile(r"^50-\d{2}-\d{3,4}$")
 _DATA = re.compile(r"^\d{2}/\d{2}/\d{2,4}$")
 # Desenhos antigos trazem "Palete p/ 2500kg" em vez da embalagem
-_CAPACIDADE = re.compile(r"palete\s*p/\s*(\d+)\s*kg", re.IGNORECASE)
+# Peso TOTAL do pedido (regra do usuário, 2026-12-04): o palete só aguenta tudo se o pedido
+# couber num palete só. "Palete p/ 2500 kg", "Palete p/2500kg" ou só "p/ 2500 kg".
+_PEDIDO = re.compile(r"(?:palete\s*)?p/\s*(\d+)\s*kg", re.IGNORECASE)
 
 # Cota tem letra maior que o carimbo (12,5 × 8,3 nos desenhos atuais)
 TAMANHO_MINIMO_COTA = 10.0
@@ -49,7 +51,7 @@ class DesenhoLido:
     material: str = ""
     data: str = ""
     peso_palete_kg: float | None = None
-    capacidade_kg: int | None = None
+    pedido_kg: int | None = None
     cotas_horizontais: list[int] = field(default_factory=list)
     cotas_verticais: list[int] = field(default_factory=list)
 
@@ -79,8 +81,8 @@ def interpretar(textos: list[Texto], arquivo: str = "") -> DesenhoLido:
             d.item = tuple(_numero(g) for g in m.groups())  # type: ignore[assignment]
         elif _CODIGO.match(s):
             d.codigo = s
-        elif m := _CAPACIDADE.search(s):
-            d.capacidade_kg = int(m.group(1))
+        elif m := _PEDIDO.search(s):
+            d.pedido_kg = int(m.group(1))
         elif _NUMERO.match(s) and t.tamanho >= TAMANHO_MINIMO_COTA:
             valor = round(_numero(s))
             alvo = d.cotas_horizontais if _eh_horizontal(t.direcao) else d.cotas_verticais

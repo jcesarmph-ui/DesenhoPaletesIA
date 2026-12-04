@@ -14,7 +14,7 @@ from desenho_paletes.leitura.leitor_pdf import ler_pdf
 
 COLUNAS = [
     "pasta", "arquivo", "obsoleto", "codigo", "esp", "larg", "comp", "palete_menor",
-    "palete_maior", "cotas_h", "cotas_v", "peso_palete_kg", "capacidade_kg", "data", "problema",
+    "palete_maior", "cotas_h", "cotas_v", "peso_palete_kg", "pedido_kg", "data", "problema",
     "completo",
 ]
 
@@ -45,7 +45,7 @@ def gerar(pasta: Path, saida: Path) -> list[dict]:
             codigo=d.codigo, esp=esp, larg=larg, comp=comp, palete_menor=menor,
             palete_maior=maior, cotas_h=" ".join(map(str, d.cotas_horizontais)),
             cotas_v=" ".join(map(str, d.cotas_verticais)), peso_palete_kg=d.peso_palete_kg,
-            capacidade_kg=d.capacidade_kg, data=d.data,
+            pedido_kg=d.pedido_kg, data=d.data,
             problema="" if d.palete else "sem cotas",
         )
         linhas.append(linha)

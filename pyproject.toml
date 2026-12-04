@@ -14,6 +14,9 @@ dependencies = [
     "pymupdf>=1.24",   # lê texto, cotas e posição dos desenhos em PDF
     "rapidocr-onnxruntime>=1.3",  # OCR local para ler a lista "N PEÇAS COM X mm" dos desenhos
     "PySide6>=6.7",    # interface gráfica (janelas do programa)
+    "ezdxf>=1.3",      # lê o desenho do ZWCAD salvo em DXF (textos, cotas, linhas, camadas)
+    "scikit-learn>=1.5",  # rede neural (MLP) que propõe o palete — grátis e local (ADR 0001)
+    "joblib>=1.4",     # guarda a rede treinada num arquivo (em dados/, fora do Git)
 ]
 
 [project.optional-dependencies]
