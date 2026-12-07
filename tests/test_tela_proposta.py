@@ -81,37 +81,44 @@ def test_gerar_desenho_pdf(painel, tmp_path):
         assert esperado in texto
 
 
-def test_corrigir_palete_existente(painel, tmp_path):
+def test_revisao_de_palete(painel, tmp_path):
+    import pymupdf
+
     from desenho_paletes.base.gerador import Pedido
     from desenho_paletes.desenho.gerar_pdf import Carimbo, gerar_pdf
     from desenho_paletes.servicos.proposta import propor
 
-    antigo = gerar_pdf(propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000)),
-                       tmp_path / "50-99-0002.pdf", Carimbo(numero="50-99-0002"))
-    assert painel.abrir_para_corrigir(antigo)
-    assert numero_br(painel.campos["comp"].text()) == 2000  # aparece "2.000"
-    assert painel.campos_carimbo["numero"].text() == "50-99-0002"
-    assert "rev B" in painel.info_revisao.text()
-    assert not painel.botao_revisoes.isHidden()
-    # a pessoa corrige a revisão lida (OCR junta palavras): vale o que ela escreveu
-    janela = painel.conferir_revisoes(abrir=False)
+    pasta = tmp_path / "50-99-XXXX Diversos"
+    pasta.mkdir()
+    gerar_pdf(propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000)),
+              pasta / "50-99-0002.pdf", Carimbo(numero="50-99-0002"))
+    # campo da letra só aparece com REVISÃO marcada
+    assert painel.campo_letra.isHidden() and painel.botao_revisoes.isHidden()
+    painel.check_revisao.setChecked(True)
+    assert not painel.campo_letra.isHidden() and not painel.botao_revisoes.isHidden()
+    painel.campos_carimbo["numero"].setText("50-99-0002")
+    painel.campos_carimbo["aprovador"].setText("Beltrano")
+    _preencher(painel, esp="1,0", larg="1000", comp="2150", pedido_kg="1000")
+    painel.calcular()
+    # sem a letra: não salva
+    assert painel.gerar_desenho(pasta, confirmar=lambda *_: True) is None
+    assert "letra da revisão" in painel.resultado_pdf.text()
+    # a pessoa corrige a tabela lida do desenho anterior
+    painel.campo_letra.setText("rev b")
+    janela = painel.conferir_revisoes(abrir=False, pasta=pasta)
     assert janela.campos[0]["letra"].text() == "A"
     janela.campos[0]["descricao"].setText("Emissão   inicial  corrigida")
     janela.usar()
-    painel._existente.revisoes = janela.revisoes  # o que o "Usar estas revisões" faz
-    painel.campos["comp"].setText("2150")  # a dimensão do item mudou
-    painel.campos["pedido_kg"].setText("1000")
-    painel.calcular()
-    painel.campos_carimbo["aprovador"].setText("Beltrano")
-    destino = painel.gerar_desenho(tmp_path / "saida", confirmar=lambda *_: True)
+    painel._existente.revisoes = janela.revisoes
+    destino = painel.gerar_desenho(pasta, confirmar=lambda *_: True)
     assert destino.name == "50-99-0002 rev B.pdf"
-    import pymupdf
-
+    assert (pasta / "OBSOLETO" / "50-99-0002.pdf").exists()  # a rev A foi para OBSOLETO
+    assert not (pasta / "50-99-0002.pdf").exists()
     texto = pymupdf.open(destino)[0].get_text()
     assert "Emissão inicial corrigida" in texto
-    assert "IA" in texto.split() and "Beltrano" in texto  # desenhou: a IA; aprovou: a pessoa
-    painel.palete_novo()
-    assert painel.info_revisao.isHidden() and painel.campos_carimbo["numero"].text() == ""
+    assert "IA" in texto.split() and "Beltrano" in texto
+    painel.check_revisao.setChecked(False)
+    assert painel.campo_letra.isHidden() and painel.letra_da_revisao() == "A"
 
 
 def test_botoes_de_ajuste(painel):

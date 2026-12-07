@@ -70,6 +70,20 @@ def _letra(nome: str, numero: str) -> str | None:
     return (m.group(1) or "A").upper()
 
 
+def revisao_anterior(pasta: Path, numero: str, letra_nova: str) -> Path | None:
+    """O arquivo da revisão mais recente do desenho que é anterior à nova (para ler a tabela
+    de revisões dele); sem nenhum: None."""
+    pasta = Path(pasta)
+    if not pasta.exists():
+        return None
+    achados = []
+    for arq in pasta.iterdir():
+        letra = _letra(arq.name, numero) if arq.is_file() else None
+        if letra is not None and letra < letra_nova.upper():
+            achados.append((letra, arq))
+    return max(achados)[1] if achados else None
+
+
 def mover_anteriores(pasta: Path, numero: str, letra_nova: str) -> list[Path]:
     """Revisões anteriores do desenho → subpasta OBSOLETO (sem apagar nada: se já existe um
     arquivo com o mesmo nome lá, o movido ganha ' (2)', ' (3)'…)."""

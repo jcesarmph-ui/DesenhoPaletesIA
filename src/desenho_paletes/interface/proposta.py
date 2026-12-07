@@ -7,11 +7,13 @@ marcenaria), o resumo e a lista de corte. A conta é do serviço `servicos.propo
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFileDialog,
     QGridLayout,
     QGroupBox,
@@ -142,7 +144,7 @@ class PainelProposta(QWidget):
             except Exception:  # rede antiga ou corrompida: segue só com as regras
                 self._modelo = None
         self.proposta: PropostaCompleta | None = None
-        self._existente = None  # desenho sendo corrigido (servicos.revisao.DesenhoExistente)
+        self._existente = None  # revisão anterior lida da pasta (servicos.revisao.DesenhoExistente)
         self._pedido: Pedido | None = None
         self.ajustes = Ajustes()  # o que a pessoa mudou na proposta (ciclo de aprendizado)
         self._montar(tema)
@@ -155,32 +157,6 @@ class PainelProposta(QWidget):
 
         pedido = QGroupBox("Pedido")
         lp = QVBoxLayout(pedido)
-        linha_rev = QHBoxLayout()
-        self.botao_corrigir = QPushButton("Corrigir palete existente")
-        self.botao_corrigir.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.botao_corrigir.setToolTip("Abrir um desenho já feito, trocar as medidas do item "
-                                       "e gerar a próxima revisão")
-        self.botao_corrigir.clicked.connect(self._escolher_existente)
-        linha_rev.addWidget(self.botao_corrigir, 1)
-        self.botao_novo = QPushButton("Palete novo")
-        self.botao_novo.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.botao_novo.setToolTip("Sair da correção e fazer um palete novo (revisão A)")
-        self.botao_novo.clicked.connect(self.palete_novo)
-        self.botao_novo.hide()
-        linha_rev.addWidget(self.botao_novo)
-        self.botao_revisoes = QPushButton("Conferir revisões")
-        self.botao_revisoes.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.botao_revisoes.setToolTip("Ver e corrigir a tabela de revisões lida do desenho "
-                                       "(a leitura da imagem às vezes junta palavras)")
-        self.botao_revisoes.clicked.connect(lambda: self.conferir_revisoes())
-        self.botao_revisoes.hide()
-        linha_rev.addWidget(self.botao_revisoes)
-        lp.addLayout(linha_rev)
-        self.info_revisao = QLabel()
-        self.info_revisao.setObjectName("aviso")
-        self.info_revisao.setWordWrap(True)
-        self.info_revisao.hide()  # só ocupa lugar quando tem texto
-        lp.addWidget(self.info_revisao)
         self.campos: dict[str, QLineEdit] = {}
         # duas colunas: sobra lugar para a conversa com a IA
         grade_campos = QGridLayout()
@@ -310,6 +286,28 @@ class PainelProposta(QWidget):
         carimbo = QGridLayout()
         carimbo.setVerticalSpacing(4)
         self.campos_carimbo: dict[str, QLineEdit] = {}
+        # REVISÃO DE PALETE: marcar mostra o campo da letra (rev B, C…); sem marcar = rev A
+        self.check_revisao = QCheckBox("REVISÃO")
+        self.check_revisao.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.check_revisao.setToolTip("Marque quando for revisar um palete que já existe: o "
+                                      "desenho novo entra na pasta e o anterior vai para OBSOLETO")
+        carimbo.addWidget(self.check_revisao, 0, 0, 1, 2)
+        self.rotulo_letra = QLabel("LETRA DA REVISÃO")
+        self.rotulo_letra.setObjectName("rotulo")
+        self.campo_letra = QLineEdit()
+        self.campo_letra.setMaxLength(6)
+        self.campo_letra.setPlaceholderText("ex.: B (rev B)")
+        carimbo.addWidget(self.rotulo_letra, 1, 0)
+        carimbo.addWidget(self.campo_letra, 1, 1)
+        self.botao_revisoes = QPushButton("Conferir revisões")
+        self.botao_revisoes.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_revisoes.setToolTip("Ver e corrigir a tabela de revisões lida do desenho "
+                                       "anterior (a leitura da imagem às vezes junta palavras)")
+        self.botao_revisoes.clicked.connect(lambda: self.conferir_revisoes())
+        carimbo.addWidget(self.botao_revisoes, 2, 0, 1, 2)
+        for w in (self.rotulo_letra, self.campo_letra, self.botao_revisoes):
+            w.setVisible(False)  # só aparecem com REVISÃO marcada
+        self.check_revisao.toggled.connect(self._trocar_revisao)
         for i, (chave, rotulo, dica) in enumerate((
             ("produto", "Nº do produto", "ex.: 99-1124 (BLK000087)"),
             ("numero", "Nº do desenho", "50- + código do item (sai sozinho)"),
@@ -320,8 +318,8 @@ class PainelProposta(QWidget):
             r.setObjectName("rotulo")
             campo = QLineEdit()
             campo.setPlaceholderText(dica)
-            carimbo.addWidget(r, i, 0)
-            carimbo.addWidget(campo, i, 1)
+            carimbo.addWidget(r, i + 3, 0)
+            carimbo.addWidget(campo, i + 3, 1)
             self.campos_carimbo[chave] = campo
         # nº do desenho = "50-" + código do item (regra do usuário): sai sozinho do produto
         self._numero_automatico = ""
@@ -583,69 +581,80 @@ class PainelProposta(QWidget):
         _mostrar_resultado(self.resultado_dxf)
         return ok
 
-    # ---------- corrigir palete existente (revisão) ----------
-    def _escolher_existente(self) -> None:
-        inicio = (self._pasta_dados or Path.cwd()) / "Desenhos de paletes"
-        caminho, _ = QFileDialog.getOpenFileName(
-            self, "Desenho a corrigir", str(inicio if inicio.exists() else Path.cwd()),
-            "Desenho PDF (*.pdf)")
-        if caminho:
-            self.abrir_para_corrigir(Path(caminho))
+    # ---------- REVISÃO DE PALETE ----------
+    def _trocar_revisao(self, ligada: bool) -> None:
+        for w in (self.rotulo_letra, self.campo_letra, self.botao_revisoes):
+            w.setVisible(ligada)
+        if ligada:
+            self.campo_letra.setFocus()
+        else:
+            self.campo_letra.clear()
+            self._existente = None
+            self.campos_carimbo["descricao"].clear()
 
-    def abrir_para_corrigir(self, pdf: Path, ocr=None) -> bool:
-        """Lê o desenho (número, revisão, medidas e tabela de revisões) e prepara a correção."""
+    def letra_da_revisao(self) -> str:
+        """A letra digitada ('B', 'rev b' → 'B'); sem REVISÃO marcada, 'A'. Letra inválida
+        (vazia, 'A', mais de uma letra) levanta ValueError."""
+        if not self.check_revisao.isChecked():
+            return "A"
+        m = re.fullmatch(r"(?:rev\.?\s*)?([A-Za-z])", self.campo_letra.text().strip(), re.I)
+        letra = m.group(1).upper() if m else ""
+        if letra in ("", "A"):
+            raise ValueError("Digite a letra da revisão (B, C, D…): a A é a emissão inicial.")
+        return letra
+
+    def _anterior(self, onde: Path, numero: str, letra: str):
+        """Lê o desenho da revisão anterior na pasta do cliente (tabela de revisões, por OCR).
+        Reaproveita a leitura já feita (e corrigida pela pessoa). Sem anterior: None."""
         from PySide6.QtWidgets import QApplication
 
+        from desenho_paletes.servicos import pasta_marcenaria as marcenaria
         from desenho_paletes.servicos.revisao import abrir_existente
 
+        arquivo = marcenaria.revisao_anterior(onde, numero, letra)
+        if arquivo is None:
+            return None
+        if self._existente is not None and self._existente.arquivo == arquivo:
+            return self._existente
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # o OCR leva uns segundos
         try:
-            ex = abrir_existente(pdf, ocr)
-        except Exception as erro:
-            self.erro.setText(f"Não deu para abrir o desenho: {erro}")
-            self.erro.show()
-            return False
+            self._existente = abrir_existente(arquivo)
+        except Exception:  # não leu: segue sem a tabela antiga
+            self._existente = None
         finally:
             QApplication.restoreOverrideCursor()
-        self._existente = ex
-        self.erro.hide()
-        if ex.item:
-            for chave, valor in zip(("esp", "larg", "comp"), ex.item, strict=True):
-                self.campos[chave].setText(_mm(valor))
-        if ex.pedido_kg:
-            self.campos["pedido_kg"].setText(str(ex.pedido_kg))
-        self.campos_carimbo["numero"].setText(ex.numero)
-        self.campos_carimbo["descricao"].setText("Adequado conforme novas dimensões")
-        antes = (f"{_mm(ex.item[0])} x {_mm(ex.item[1])} x {_mm(ex.item[2])}"
-                 if ex.item else "medida não lida")
-        self.info_revisao.setText(
-            f"Corrigindo {ex.numero} rev {ex.revisao} ({antes}) → vai sair a rev "
-            f"{ex.proxima}. Confira as revisões lidas, digite as novas medidas e clique em "
-            "PROPOR PALETE.")
-        self.info_revisao.show()
-        self.botao_novo.show()
-        self.botao_revisoes.show()
-        self.campos["esp"].setFocus()
-        return True
+        return self._existente
 
-    def conferir_revisoes(self, abrir: bool = True):
-        """Abre a tabela de revisões lida do desenho para a pessoa corrigir (OCR)."""
+    def _pasta_do_desenho(self, numero: str, pasta: Path | None = None) -> Path:
+        from desenho_paletes.servicos import pasta_marcenaria as marcenaria
+
+        return pasta or marcenaria.pasta_do_cliente(
+            marcenaria.raiz(self._pasta_dados or Path.cwd()), numero)
+
+    def conferir_revisoes(self, abrir: bool = True, pasta: Path | None = None):
+        """Abre a tabela de revisões lida do desenho anterior para a pessoa corrigir (OCR)."""
         from desenho_paletes.interface.revisoes import JanelaRevisoes
 
-        if not self._existente:
+        numero = self.campos_carimbo["numero"].text().strip()
+        try:
+            letra = self.letra_da_revisao()
+        except ValueError as erro:
+            self.resultado_pdf.setObjectName("erro")
+            self.resultado_pdf.setText(f"✖ {erro}")
+            _mostrar_resultado(self.resultado_pdf)
             return None
-        janela = JanelaRevisoes(self, self._existente.revisoes)
+        ex = None
+        if numero:
+            ex = self._anterior(self._pasta_do_desenho(numero, pasta), numero, letra)
+        if ex is None:
+            self.resultado_pdf.setObjectName("erro")
+            self.resultado_pdf.setText("✖ Não achei na pasta o desenho anterior desse número.")
+            _mostrar_resultado(self.resultado_pdf)
+            return None
+        janela = JanelaRevisoes(self, ex.revisoes)
         if abrir and janela.exec():
-            self._existente.revisoes = janela.revisoes
+            ex.revisoes = janela.revisoes
         return janela
-
-    def palete_novo(self) -> None:
-        self._existente = None
-        self.info_revisao.hide()
-        self.botao_novo.hide()
-        self.botao_revisoes.hide()
-        self.campos_carimbo["numero"].clear()
-        self.campos_carimbo["descricao"].clear()
 
     # ---------- PDF (GERAR DESENHO) ----------
     def _numero_pelo_produto(self, texto: str) -> None:
@@ -682,10 +691,13 @@ class PainelProposta(QWidget):
             return None
         destino = None
         try:
-            ex = self._existente
-            letra = ex.proxima if ex else "A"
+            letra = self.letra_da_revisao()
+            revisando = self.check_revisao.isChecked()
+            # pasta do cliente na pasta da marcenaria (em teste: cópia em dados/)
+            onde = self._pasta_do_desenho(dados["numero"], pasta)
+            ex = self._anterior(onde, dados["numero"], letra) if revisando else None
             descricao = dados["descricao"] or (
-                "Adequado conforme novas dimensões" if ex else "Emissão inicial")
+                "Adequado conforme novas dimensões" if revisando else "Emissão inicial")
             cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
                          desenhista=DESENHISTA, aprovador=dados["aprovador"],
                          revisao=letra, descricao_revisao=descricao,
@@ -698,8 +710,6 @@ class PainelProposta(QWidget):
                 sum(p.tipo == "cima" for p in pr.pecas), sum(p.tipo == "baixo" for p in pr.pecas),
                 pr.comprimento, pr.largura)
             sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura, madeiras)
-            # pasta do cliente na pasta da marcenaria (em teste: cópia em dados/)
-            onde = pasta or marcenaria.pasta_do_cliente(marcenaria.raiz(raiz), dados["numero"])
             final = onde / nome_do_arquivo(dados["numero"], letra)
             previa = gerar_pdf(pr, Path(tempfile.mkdtemp(prefix="previa_palete_")) / final.name,
                                cb, raiz / "logo_mg_escuro.png", sug.desenho, sug.embalagem)
