@@ -15,6 +15,7 @@
 # ...a não ser os exemplos FICTÍCIOS (gerados pelo próprio projeto) e as figuras do README
 !exemplos/**
 !docs/figuras/**
+!docs/telas/**
 
 # Ambiente virtual do Python
 .venv/
