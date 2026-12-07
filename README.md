@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/área-logística_e_embalagem-blue?style=flat-square" alt="Área"/>
   <img src="https://img.shields.io/badge/tipo-rede_neural-purple?style=flat-square" alt="Tipo"/>
   <img src="https://img.shields.io/badge/custo-gratuito_e_local-success?style=flat-square" alt="Custo"/>
-  <img src="https://img.shields.io/badge/versão-0.2.0_em_desenvolvimento-orange?style=flat-square" alt="Versão"/>
+  <img src="https://img.shields.io/badge/versão-0.6.14_em_desenvolvimento-orange?style=flat-square" alt="Versão"/>
   <img src="https://img.shields.io/badge/idioma-pt--BR-green?style=flat-square" alt="Idioma"/>
 </p>
 
@@ -29,6 +29,7 @@
   <a href="#-visão-geral">Visão Geral</a> •
   <a href="#-como-vai-funcionar">Como vai funcionar</a> •
   <a href="#-a-rede-neural-por-dentro">A rede neural</a> •
+  <a href="#-o-desenho-gerado">O desenho gerado</a> •
   <a href="#️-tecnologias">Tecnologias</a> •
   <a href="#-decisões">Decisões</a> •
   <a href="#️-roteiro">Roteiro</a>
@@ -40,7 +41,7 @@
 
 | ❌ Problema | 💡 Solução | ✅ Resultado esperado |
 |---|---|---|
-| Cada material precisa de um palete próprio, e o jeito de desenhar muda toda semana (reforços, nº de madeiras, pilhas, garfo da empilhadeira, corrente da ponte rolante) | Uma **rede neural** treinada com os desenhos já feitos propõe o palete a partir das dimensões do material | Proposta pronta para abrir no CAD, em vez de começar do zero |
+| Cada material precisa de um palete próprio, e o jeito de desenhar muda toda semana (reforços, nº de madeiras, pilhas, garfo da empilhadeira, corrente da ponte rolante) | Uma **rede neural** treinada com os desenhos já feitos propõe o palete a partir das dimensões do material | Desenho em PDF pronto para a marcenaria, sem abrir o CAD e sem começar do zero |
 | O que se aprende com cada problema **não fica guardado**: não existe um manual | Um **manual vivo de regras**: cada aprendizado vira regra escrita, com o motivo e a data | O conhecimento deixa de depender da memória de quem desenha |
 | Erros já conhecidos voltam a acontecer | A pessoa **conversa** com o programa ("não fazemos mais assim"), e ele aprende | Cada proposta melhor que a anterior |
 
@@ -52,7 +53,7 @@ flowchart LR
     R[(Manual vivo de regras)] --> C
     B --> C{Confere com as regras}
     C --> D[Proposta de palete]
-    D --> E[Desenho DXF no CAD]
+    D --> E[Desenho PDF na pasta da marcenaria]
     D --> F[Pessoa avalia]
     F -- "não faz sentido / deu problema" --> R
     F -- "desenho aprovado" --> G[(Exemplos)]
@@ -201,14 +202,46 @@ na proposta.
 - Chapa maior que a maior madeira comprada (3000 mm): o palete fica com 3000 mm e a chapa,
   **centralizada**, passa a mesma medida para cada lado.
 
+## 📄 O desenho gerado
+
+O botão **GERAR DESENHO** entrega a folha A3 no mesmo formato dos desenhos feitos à mão, pronta
+para a marcenaria — o CAD deixa de ser necessário (o DXF continua disponível como extra).
+
+| Parte da folha | O que mostra |
+|---|---|
+| Vista de cima | Madeiras e reforços em escala, **reforço hachurado**; cotas encadeadas na horizontal e, na vertical, da ponta até a 1ª madeira de baixo e dela até cada uma das outras |
+| Vista lateral | Madeira de cima de lado e a ponta das madeiras de baixo com a **cava** (10 × 30 mm) |
+| Vista 3D | Palete montado, reforço com a mesma hachura da vista de cima e setas "N PEÇAS COM X mm" — a lista de corte |
+| Palete embalado | Desenho real do exemplo de carga fechada mais parecido, com fitas, cantoneiras e protetores; comprimento das fitas pela conta |
+| Embalagem | Pilhas, chapas, altura, filme plástico (largura do rolo, ou a conta quando o palete é maior) e peso máximo |
+| Revisões e carimbo | Tabela de revisões mantida a cada correção; **"Des.: IA"** (quem desenha é o modelo) e o nome de quem aprovou |
+
+```mermaid
+flowchart LR
+    A["Nº do produto<br/>(ex.: 99-1234)"] --> B["Nº do desenho<br/>50-99-1234"]
+    B --> C[Pasta do cliente<br/>pelo código]
+    C --> D{Já existe?}
+    D -- "não" --> E[Emissão: 50-99-1234.pdf]
+    D -- "revisão" --> F["50-99-1234 rev C.pdf"]
+    F --> G[Revisão anterior vai para OBSOLETO]
+```
+
+- O **número do desenho** sai sozinho do código do item; a folha vai para a pasta do cliente
+  que a marcenaria já consulta (clientes menores ficam numa pasta de diversos).
+- **Corrigir palete existente**: o desenho antigo é aberto, a tabela de revisões é lida por
+  OCR (e conferida pela pessoa) e a nova revisão sai com a próxima letra; a anterior vai para
+  a pasta de obsoletos, sem apagar nada.
+
 ## 🛠️ Tecnologias
 
 | Tecnologia | Aplicação no projeto |
 |---|---|
 | **Python 3.12+** | Linguagem de todo o projeto |
-| **Rede neural** (scikit-learn ou PyTorch — escolhida medindo as duas) | Propor a composição e as medidas do palete |
-| **PyMuPDF** | Ler carimbo, dimensão do item e cotas dos desenhos em PDF |
-| **PySide6** | Interface do Manual de regras (visual "Prancheta azul", modo escuro e claro) |
+| **scikit-learn** (rede neural MLP) | Propor o nº de madeiras e o padrão do reforço, corrigindo as regras escritas |
+| **PyMuPDF** | Ler os desenhos em PDF e gerar a folha A3 nova, em vetor |
+| **RapidOCR** | Ler, no próprio computador, a lista de peças e a tabela de revisões dos desenhos |
+| **Ollama** (qwen3:4b) | IA de linguagem local para a conversa: nada sai do computador |
+| **PySide6** | Interface: proposta, ajustes, conversa e manual de regras (visual "Prancheta azul", modo escuro e claro) |
 | **ezdxf** | Ler os desenhos existentes e gerar o desenho novo em DXF |
 | **SQLite** | Manual vivo de regras e exemplos |
 | **pytest** | Testes automáticos com dados fictícios |
@@ -237,6 +270,9 @@ As decisões de arquitetura ficam em [`docs/decisoes/`](docs/decisoes/):
   - [x] Ajustes na proposta (+/− madeira, +/− reforço, duas madeiras juntas entre pilhas) e retreino a cada desenho aprovado
   - [x] Registrar lição: palete que quebrou, fez barriga ou saiu reforçado demais vira regra no manual, e a correção vira exemplo para a rede
   - [x] Conversa com IA de linguagem local (Ollama, modelo escolhido por teste): o relato vira ajuste da proposta ou regra sugerida, que a pessoa aprova
+  - [x] Folha igual aos desenhos da empresa (cotas, cava, 3D hachurado, palete embalado) salva na pasta do cliente, com revisões e obsoletos
+  - [ ] Uso na empresa: gerar direto na pasta da rede
+- [ ] **Depois** — paletes para trapézios; pedidos chegando por e-mail já viram proposta de palete
 
 ---
 
