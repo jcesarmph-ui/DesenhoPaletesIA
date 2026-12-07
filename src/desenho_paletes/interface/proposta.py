@@ -220,6 +220,7 @@ class PainelProposta(QWidget):
         resultado = QGroupBox("Palete proposto")
         lr = QHBoxLayout(resultado)
         self.desenho = DesenhoPalete(tema)
+        self.rodinha_ia.cor = QColor(TEMAS[tema]["destaque"])
         lr.addWidget(self.desenho, 60)
         lado = QVBoxLayout()
         self.resumo = QGridLayout()
@@ -256,6 +257,8 @@ class PainelProposta(QWidget):
         titulo_ajuste.setObjectName("rotulo")
         lado.addWidget(titulo_ajuste)
         grade_ajuste = QGridLayout()
+        self._dica_ajuste: dict[str, str] = {}
+        self._passo_ajuste: dict[str, tuple[str, int]] = {}
         self.botoes_ajuste: dict[str, QPushButton] = {}
         for i, (chave, texto, dica, campo, passo) in enumerate((
             ("mais_madeira", "+ madeira", "Precisa de mais apoio: uma madeira de cima a mais "
@@ -274,6 +277,8 @@ class PainelProposta(QWidget):
             b.clicked.connect(lambda _=False, c=campo, d=passo: self.ajustar(c, d))
             grade_ajuste.addWidget(b, i // 2, i % 2)
             self.botoes_ajuste[chave] = b
+            self._dica_ajuste[chave] = dica
+            self._passo_ajuste[chave] = (campo, passo)
         self.botao_juntas = QPushButton("Duas madeiras juntas entre pilhas")
         self.botao_juntas.setCheckable(True)
         self.botao_juntas.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -350,9 +355,8 @@ class PainelProposta(QWidget):
 
     def _montar_conversa(self, lp: QVBoxLayout) -> None:
         """Conversa com a IA local (Ollama): corrige a proposta e sugere regras."""
-        titulo = QLabel("CONVERSA COM A IA (NO PRÓPRIO PC)")
+        titulo = QLabel("CONVERSA COM A IA")
         titulo.setObjectName("rotulo")
-        titulo.setToolTip("IA de linguagem do Ollama, rodando neste computador: nada sai do PC")
         lp.addWidget(titulo)
         # conversa como num aplicativo de mensagens: a pessoa à direita, a IA à esquerda,
         # cada uma com o seu balão; o que o programa fez aparece no meio, em cinza
@@ -386,11 +390,18 @@ class PainelProposta(QWidget):
         self.botao_ia.clicked.connect(lambda: self.enviar_para_ia())
         linha.addWidget(self.botao_ia)
         lp.addLayout(linha)
+        # rodinha girando + texto enquanto a IA pensa (pedido do usuário, 2026-12-07)
+        from desenho_paletes.interface.rodinha import Rodinha
+
+        linha_status = QHBoxLayout()
+        self.rodinha_ia = Rodinha()  # cor de destaque do tema (aplicar_tema)
+        linha_status.addWidget(self.rodinha_ia, 0, Qt.AlignmentFlag.AlignTop)
         self.status_ia = QLabel()
         self.status_ia.setObjectName("dica")
         self.status_ia.setWordWrap(True)
         self.status_ia.hide()  # só ocupa lugar quando tem texto
-        lp.addWidget(self.status_ia)
+        linha_status.addWidget(self.status_ia, 1)
+        lp.addLayout(linha_status)
         # regra que a IA sugeriu: só entra no manual se a pessoa aprovar
         self.caixa_regra = QWidget()
         lr = QVBoxLayout(self.caixa_regra)
@@ -419,6 +430,7 @@ class PainelProposta(QWidget):
             "Rede neural ainda não treinada: proposta só pelas regras do manual.")
 
     def aplicar_tema(self, tema: str) -> None:
+        self.rodinha_ia.cor = QColor(TEMAS[tema]["destaque"])
         self.desenho.tema = tema
         self.desenho.update()
 
@@ -455,9 +467,38 @@ class PainelProposta(QWidget):
         """+/− madeira ou reforço: a pessoa corrige e o programa propõe de novo."""
         if not self._pedido:
             return
-        atual = getattr(self.ajustes, campo)
-        self.ajustes = Ajustes(**{**self.ajustes.__dict__, campo: atual + passo})
+        novo = self._ajuste_somado(campo, passo)
+        if self._mesmo_palete(novo):
+            return  # já no limite (ex.: reforço em todos os vãos): nada muda
+        self.ajustes = novo
         self._propor()
+
+    def _ajuste_somado(self, campo: str, passo: int) -> Ajustes:
+        atual = getattr(self.ajustes, campo)
+        return Ajustes(**{**self.ajustes.__dict__, campo: atual + passo})
+
+    def _mesmo_palete(self, ajustes: Ajustes) -> bool:
+        """O palete com esses ajustes é igual ao da tela? (então o botão não faz nada)"""
+        if not self.proposta or not self._pedido:
+            return True
+        try:
+            outro = propor(self._pedido, self._modelo, ajustes)
+        except ValueError:
+            return True
+        return outro.lista == self.proposta.lista and outro.pecas == self.proposta.pecas
+
+    def _travar_ajustes(self) -> None:
+        """Botão que não mudaria nada fica desligado (ex.: + reforço com todos os vãos já
+        preenchidos — pedido do usuário), com a dica dizendo por quê."""
+        limites = {"mais_madeira": "Já está no máximo de madeiras",
+                   "menos_madeira": "Já está no mínimo de madeiras (2)",
+                   "mais_reforco": "Já está no máximo de reforço: todos os vãos preenchidos",
+                   "menos_reforco": "Já está sem reforço"}
+        for chave, b in self.botoes_ajuste.items():
+            campo, passo = self._passo_ajuste[chave]
+            parado = self._mesmo_palete(self._ajuste_somado(campo, passo))
+            b.setEnabled(not parado)
+            b.setToolTip(limites[chave] if parado else self._dica_ajuste[chave])
 
     def _trocar_juntas(self, marcado: bool) -> None:
         if self._pedido:
@@ -498,8 +539,7 @@ class PainelProposta(QWidget):
         else:
             self.aviso.hide()
         self.desenho.mostrar(pr)
-        for b in self.botoes_ajuste.values():
-            b.setEnabled(True)
+        self._travar_ajustes()
         self.botao_juntas.setVisible(pr.colunas > 1)
         texto = pr.ajustes.texto()
         self.info_ajustes.setText(f"Ajustes feitos: {texto}. Ao gerar o desenho, a rede "
@@ -617,63 +657,79 @@ class PainelProposta(QWidget):
         self._numero_automatico = numero_do_desenho(texto) or ""
         campo.setText(self._numero_automatico)
 
-    def gerar_desenho(self, pasta: Path | None = None) -> Path | None:
-        """Gera o PDF igual aos desenhos da empresa na pasta de desenhos, com ✔ / ✖ ao lado."""
+    def gerar_desenho(self, pasta: Path | None = None, confirmar=None) -> Path | None:
+        """GERAR DESENHO: monta o PDF, **mostra a prévia** e só salva na pasta da marcenaria
+        se a pessoa clicar em SALVAR NA PASTA (pedido do usuário, 2026-12-07). Então a revisão
+        anterior vai para OBSOLETO e a rede aprende. ``confirmar(pdf, destino) -> bool``
+        troca a janela de prévia (testes)."""
+        import shutil
+        import tempfile
 
         from desenho_paletes.desenho.gerar_pdf import Carimbo, gerar_pdf
+        from desenho_paletes.servicos import embalagem as fechamento
+        from desenho_paletes.servicos import pasta_marcenaria as marcenaria
+        from desenho_paletes.servicos.revisao import nome_do_arquivo
 
         if not self.proposta:
             return None
         dados = {k: c.text().strip() for k, c in self.campos_carimbo.items()}
         faltando = [n for k, n in (("numero", "Nº do desenho"), ("aprovador", "Aprovado por"))
                     if not dados[k]]
-        destino = None
         if faltando:
             self.resultado_pdf.setObjectName("erro")
             self.resultado_pdf.setText("✖ Falta preencher: " + ", ".join(faltando))
+            _mostrar_resultado(self.resultado_pdf)
+            return None
+        destino = None
+        try:
+            ex = self._existente
+            letra = ex.proxima if ex else "A"
+            descricao = dados["descricao"] or (
+                "Adequado conforme novas dimensões" if ex else "Emissão inicial")
+            cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
+                         desenhista=DESENHISTA, aprovador=dados["aprovador"],
+                         revisao=letra, descricao_revisao=descricao,
+                         anteriores=list(ex.revisoes) if ex else [])
+            raiz = self._pasta_dados or Path.cwd()
+            pr = self.proposta
+            # palete fechado: o desenho do exemplo de carga fechada que mais se encaixa
+            sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura)
+            # pasta do cliente na pasta da marcenaria (em teste: cópia em dados/)
+            onde = pasta or marcenaria.pasta_do_cliente(marcenaria.raiz(raiz), dados["numero"])
+            final = onde / nome_do_arquivo(dados["numero"], letra)
+            previa = gerar_pdf(pr, Path(tempfile.mkdtemp(prefix="previa_palete_")) / final.name,
+                               cb, raiz / "logo_mg_escuro.png", sug.desenho)
+            if not (confirmar or self._ver_previa)(previa, final):
+                self.resultado_pdf.setObjectName("dica")
+                self.resultado_pdf.setText("Desenho não salvo: voltou para corrigir.")
+                _mostrar_resultado(self.resultado_pdf)
+                return None
+            onde.mkdir(parents=True, exist_ok=True)
+            # a revisão anterior vai para OBSOLETO, como nas pastas da empresa
+            movidos = marcenaria.mover_anteriores(onde, dados["numero"], letra)
+            destino = Path(shutil.copy2(previa, final))
+            # aprovado: a embalagem dele entra no "banco" para os próximos
+            fechamento.registrar_aprovada(raiz, pr.comprimento, pr.largura, sug, destino.stem)
+        except Exception as erro:  # pasta sem permissão, PDF aberto no leitor…
+            self.resultado_pdf.setObjectName("erro")
+            self.resultado_pdf.setText(f"✖ Não salvou: {erro}")
+            destino = None
         else:
-            try:
-                from desenho_paletes.servicos.revisao import nome_do_arquivo
-
-                ex = self._existente
-                letra = ex.proxima if ex else "A"
-                descricao = dados["descricao"] or (
-                    "Adequado conforme novas dimensões" if ex else "Emissão inicial")
-                cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
-                             desenhista=DESENHISTA, aprovador=dados["aprovador"],
-                             revisao=letra, descricao_revisao=descricao,
-                             anteriores=list(ex.revisoes) if ex else [])
-                from desenho_paletes.servicos import embalagem as fechamento
-
-                raiz = self._pasta_dados or Path.cwd()
-                pr = self.proposta
-                # palete fechado: o desenho do exemplo de carga fechada que mais se encaixa
-                sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura)
-                from desenho_paletes.servicos import pasta_marcenaria as marcenaria
-
-                # pasta do cliente na pasta da marcenaria (em teste: cópia em dados/)
-                onde = pasta or marcenaria.pasta_do_cliente(marcenaria.raiz(raiz),
-                                                            dados["numero"])
-                destino = gerar_pdf(pr, onde / nome_do_arquivo(dados["numero"], letra), cb,
-                                    raiz / "logo_mg_escuro.png", sug.desenho)
-                # a revisão anterior vai para OBSOLETO, como nas pastas da empresa
-                movidos = marcenaria.mover_anteriores(onde, dados["numero"], letra)
-                # aprovado: a embalagem dele entra no "banco" para os próximos
-                fechamento.registrar_aprovada(raiz, pr.comprimento, pr.largura, sug,
-                                              destino.stem)
-            except Exception as erro:  # pasta sem permissão, PDF aberto no leitor…
-                self.resultado_pdf.setObjectName("erro")
-                self.resultado_pdf.setText(f"✖ Não gerou: {erro}")
-                destino = None
-            else:
-                self.resultado_pdf.setObjectName("ok")
-                self.resultado_pdf.setText(
-                    f"✔ Desenho gerado: {destino.parent.name}/{destino.name}"
-                    + (f" (anterior em {marcenaria.OBSOLETO})" if movidos else "")
-                    + self._aprender(destino.stem))
-                self.resultado_pdf.setToolTip(str(destino))
+            self.resultado_pdf.setObjectName("ok")
+            self.resultado_pdf.setText(
+                f"✔ Salvo em: {destino}"
+                + (f" (a revisão anterior foi para {marcenaria.OBSOLETO})" if movidos else "")
+                + self._aprender(destino.stem))
+            self.resultado_pdf.setToolTip(str(destino))
         _mostrar_resultado(self.resultado_pdf)
         return destino
+
+    def _ver_previa(self, pdf: Path, destino: Path) -> bool:
+        from desenho_paletes.interface.previa import JanelaPrevia
+
+        janela = JanelaPrevia(pdf, destino, self)
+        janela.setWindowState(Qt.WindowState.WindowMaximized)
+        return bool(janela.exec())
 
     # ---------- conversa com a IA (Ollama) ----------
     def _cliente(self):
@@ -739,9 +795,9 @@ class PainelProposta(QWidget):
         cliente = self._cliente()
         self.botao_ia.setEnabled(False)
         self.status_ia.setObjectName("dica")
-        self.status_ia.setText(f"⏳ A IA ({cliente.modelo}) está pensando — neste PC leva de "
-                               "10 segundos a 1 minuto.")
+        self.status_ia.setText("A IA está pensando")
         _mostrar_resultado(self.status_ia)
+        self.rodinha_ia.girar()
 
         def trabalhar():
             try:
@@ -756,7 +812,29 @@ class PainelProposta(QWidget):
         else:
             trabalhar()
 
+    def _retrato(self):
+        """O palete da tela (para saber se a resposta da IA mudou alguma coisa)."""
+        pr = self.proposta
+        return None if pr is None else (pr.largura, pr.comprimento, pr.lista, pr.pecas)
+
+    def aquecer_ia(self) -> None:
+        """Ao abrir o programa, carrega a IA em segundo plano: a 1ª pergunta não espera o
+        modelo subir para a memória (~1 min neste PC). Sem Ollama, não faz nada."""
+        import threading
+
+        regras = self._repo.listar() if self._repo is not None else []
+        cliente = self._cliente()
+
+        def trabalhar():
+            try:
+                cliente.aquecer(regras)
+            except Exception:  # Ollama fora do ar: a conversa avisa quando a pessoa usar
+                pass
+
+        threading.Thread(target=trabalhar, daemon=True).start()
+
     def _ia_falhou(self, erro: str) -> None:
+        self.rodinha_ia.parar()
         self.botao_ia.setEnabled(True)
         self._conversa.pop()  # a pergunta não teve resposta: pode mandar de novo
         self.status_ia.setObjectName("erro")
@@ -764,11 +842,32 @@ class PainelProposta(QWidget):
         _mostrar_resultado(self.status_ia)
 
     def _ia_respondeu(self, resposta) -> None:
+        self.rodinha_ia.parar()
         self.botao_ia.setEnabled(True)
         self.status_ia.hide()
         self._conversa.append(("ia", resposta.texto))
         self._escrever("IA", resposta.texto)
-        if resposta.tem_ajuste() and self._pedido is not None:
+        antes = self._retrato()
+        feito = []
+        # 1º as medidas que a pessoa pediu para trocar ("comprimento de 1300 para 1200")
+        nomes = {chave: rotulo.split(" (")[0].lower() for chave, rotulo, _, _ in CAMPOS}
+        for campo, valor in resposta.medidas.items():
+            atual = self.campos[campo].text().strip()
+            try:
+                igual = numero_br(atual) == valor
+            except ValueError:
+                igual = False
+            if not igual:
+                self.campos[campo].setText(str(valor) if isinstance(valor, int) else _mm(valor))
+                feito.append(f"{nomes[campo]} {atual or '(vazio)'} → {self.campos[campo].text()}")
+        if feito:
+            try:
+                self._pedido = self._ler()
+            except ValueError as erro:
+                self._escrever("Programa", f"não deu para refazer: {erro}")
+                return
+        # 2º os ajustes (+/− madeira, +/− reforço, juntas), somados aos que já havia
+        if resposta.madeiras or resposta.reforco or resposta.juntas is not None:
             a = self.ajustes
             self.ajustes = Ajustes(
                 a.madeiras + resposta.madeiras, a.reforco + resposta.reforco,
@@ -776,10 +875,15 @@ class PainelProposta(QWidget):
             self.botao_juntas.blockSignals(True)
             self.botao_juntas.setChecked(self.ajustes.juntas)
             self.botao_juntas.blockSignals(False)
-            self._propor()
             feitos = Ajustes(resposta.madeiras, resposta.reforco, bool(resposta.juntas))
-            texto = feitos.texto() or "uma madeira no meio entre pilhas"
-            self._escrever("Programa", f"proposta refeita ({texto}).")
+            feito.append(feitos.texto() or "uma madeira no meio entre pilhas")
+        if feito and self._pedido is not None:
+            self._propor()
+        # a linha do programa diz o que mudou DE VERDADE (a IA às vezes diz que fez e não fez)
+        if self._pedido is not None and self._retrato() != antes:
+            self._escrever("Programa", f"proposta refeita ({'; '.join(feito)}).")
+        elif feito or resposta.tem_ajuste():
+            self._escrever("Programa", "nada mudou no palete (já estava assim ou no limite).")
         if resposta.regra:
             self._regra_sugerida = resposta.regra
             r = resposta.regra

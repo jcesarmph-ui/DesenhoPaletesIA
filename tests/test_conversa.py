@@ -46,12 +46,17 @@ def test_mensagens_levam_a_proposta_e_as_regras():
     pr = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4),
                 ajustes=Ajustes(reforco=1))
     m = montar_mensagens([("pessoa", "está fraco")], pr, [Regra()])
-    assert m[0]["role"] == "system" and m[-1] == {"role": "user", "content": "está fraco"}
-    sistema = m[0]["content"]
+    # a parte fixa (instruções + regras) vai no "system", que o Ollama guarda pronta entre
+    # uma pergunta e outra; a proposta e a frase, que mudam, vão na mensagem da pessoa
+    assert m[0]["role"] == "system" and m[-1]["role"] == "user"
+    assert m[-1]["content"].endswith("Frase da pessoa: está fraco")
+    for esperado in ("- Altura máxima", "português"):
+        assert esperado in m[0]["content"]
     for esperado in ("3 × 1000 madeira de cima", "uma madeira no meio", "reforço +1",
-                     "- Altura máxima", "português"):
-        assert esperado in sistema
-    assert "Ainda não há proposta" in montar_mensagens([], None, [])[0]["content"]
+                     "LARGURA da chapa 400 mm", "COMPRIMENTO da chapa 500 mm"):
+        assert esperado in m[-1]["content"]
+    assert "3 × 1000" not in m[0]["content"]
+    assert "Ainda não há proposta" in montar_mensagens([("pessoa", "oi")], None, [])[-1]["content"]
 
 
 @pytest.fixture
@@ -113,9 +118,9 @@ def test_so_a_frase_nova_vai_para_a_ia():
     historico = [("pessoa", "está fraco"), ("ia", "Reforcei."), ("pessoa", "põe duas juntas")]
     m = montar_mensagens(historico, None, [])
     assert [x["role"] for x in m] == ["system", "user"]
-    assert m[1]["content"] == "põe duas juntas"
-    assert 'JÁ APLICADO na proposta, não aplique de novo): "está fraco"' in m[0]["content"]
-    assert "Reforcei." not in m[0]["content"]
+    assert m[1]["content"].endswith("Frase da pessoa: põe duas juntas")
+    assert 'JÁ APLICADO na proposta, não aplique de novo): "está fraco"' in m[1]["content"]
+    assert "Reforcei." not in m[1]["content"] + m[0]["content"]
 
 
 def test_frase_com_cara_de_regra():
@@ -147,3 +152,19 @@ def test_segunda_pergunta_so_da_regra(ollama_falso):
                                   "juntas": "manter", "regra": None})])
     r = cliente.conversar([{"role": "user", "content": "põe mais uma madeira"}])
     assert r.regra is None and r.madeiras == 1
+
+
+def test_ia_troca_uma_medida():
+    """"troca o comprimento de 1300 para 1200": a IA devolve a medida, o programa refaz."""
+    r = interpretar({"resposta": "Troquei.", "madeiras": 0, "reforco": 0, "juntas": "manter",
+                     "medidas": {"comprimento": 1200, "largura": 0, "pilhas": 99}})
+    assert r.medidas == {"comp": 1200.0} and r.tem_ajuste()  # 0 e fora da faixa: ignorados
+
+
+def test_frase_comum_nao_pede_regra(ollama_falso):
+    """Sem cara de regra, o campo da regra nem vai: a IA escreve menos e responde antes."""
+    url, pedidos = ollama_falso
+    ClienteOllama("gemma3:4b", url).conversar([{"role": "user", "content": "põe mais madeira"}])
+    assert "regra" not in pedidos[-1]["format"]["properties"]
+    ClienteOllama("gemma3:4b", url).conversar([{"role": "user", "content": "sempre reforce"}])
+    assert "regra" in pedidos[-1]["format"]["properties"]

@@ -10,6 +10,7 @@ import ctypes
 import sys
 from pathlib import Path
 
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -30,7 +31,13 @@ def main(argv: list[str]) -> int:
         app.setWindowIcon(QIcon(str(icone)))
     repo = RepositorioRegras(pasta / "regras.db")
     janela = JanelaManual(repo, pasta)
+    # sempre em tela cheia: mede o layout antes e repete depois de abrir (o Windows às
+    # vezes "perde" o maximizar da primeira vez — o mesmo aconteceu no Cálculo de Paletes)
+    janela.ensurePolished()
+    janela.setWindowState(Qt.WindowState.WindowMaximized)
     janela.showMaximized()
+    QTimer.singleShot(0, janela.showMaximized)
+    QTimer.singleShot(500, janela._proposta.aquecer_ia)  # IA pronta antes da 1ª pergunta
     codigo = app.exec()
     repo.fechar()
     return codigo

@@ -67,12 +67,13 @@ def test_gerar_desenho_pdf(painel, tmp_path):
     for k, v in dict(esp="1,90", larg="1200", comp="2242", pedido_kg="1000").items():
         painel.campos[k].setText(v)
     painel.calcular()
-    assert painel.gerar_desenho(tmp_path) is None  # sem nº do desenho e sem aprovador
+    # sem nº do desenho e sem aprovador
+    assert painel.gerar_desenho(tmp_path, confirmar=lambda *_: True) is None
     assert painel.resultado_pdf.objectName() == "erro"
     assert "Nº do desenho" in painel.resultado_pdf.text()
     painel.campos_carimbo["numero"].setText("50-99-0001")
     painel.campos_carimbo["aprovador"].setText("Fulano")
-    destino = painel.gerar_desenho(tmp_path)
+    destino = painel.gerar_desenho(tmp_path, confirmar=lambda *_: True)
     assert destino == tmp_path / "50-99-0001.pdf" and painel.resultado_pdf.objectName() == "ok"
     texto = pymupdf.open(destino)[0].get_text()
     for esperado in ("50-99-0001", "Fulano", "3 PEÇAS COM 2242mm", "1,90 x 1200 x 2242",
@@ -102,7 +103,7 @@ def test_corrigir_palete_existente(painel, tmp_path):
     painel.campos["pedido_kg"].setText("1000")
     painel.calcular()
     painel.campos_carimbo["aprovador"].setText("Beltrano")
-    destino = painel.gerar_desenho(tmp_path / "saida")
+    destino = painel.gerar_desenho(tmp_path / "saida", confirmar=lambda *_: True)
     assert destino.name == "50-99-0002 rev B.pdf"
     import pymupdf
 
@@ -138,7 +139,7 @@ def test_gerar_desenho_guarda_o_aprovado(painel, tmp_path):
     painel.botoes_ajuste["mais_madeira"].click()
     painel.campos_carimbo["numero"].setText("50-99-0003")
     painel.campos_carimbo["aprovador"].setText("Fulano")
-    assert painel.gerar_desenho(tmp_path / "saida")
+    assert painel.gerar_desenho(tmp_path / "saida", confirmar=lambda *_: True)
     assert "guardado como exemplo" in painel.resultado_pdf.text()
     [linha] = ler_aprovados(tmp_path)
     assert linha["arquivo"] == "50-99-0003" and linha["ajustes"] == "madeiras +1"
@@ -218,7 +219,8 @@ def test_conversa_com_a_ia_ajusta_e_sugere_regra(tmp_path):
     assert "reforço" not in painel.lista.text()
     painel.enviar_para_ia("esse palete quebrou", em_segundo_plano=False)
     app.processEvents()
-    assert "1.000 kg" in ia.mensagens[0]["content"] or "1000 kg" in ia.mensagens[0]["content"]
+    assert "1.000 kg" in ia.mensagens[-1]["content"] or "1000 kg" in ia.mensagens[-1]["content"]
+    assert painel.rodinha_ia.isHidden()  # parou de girar quando a IA respondeu
     assert "Você: esse palete quebrou" in painel.texto_da_conversa()
     assert "IA: Pus mais reforço." in painel.texto_da_conversa()
     assert painel.ajustes.reforco == 1 and "reforço" in painel.lista.text()
@@ -255,5 +257,85 @@ def test_numero_sai_do_produto_e_vai_para_a_pasta_do_cliente(painel, tmp_path):
     painel.campos_carimbo["produto"].textEdited.emit("30-1570")
     assert painel.campos_carimbo["numero"].text() == "50-30-1570"
     painel.campos_carimbo["aprovador"].setText("Fulano")
-    destino = painel.gerar_desenho()
+    destino = painel.gerar_desenho(confirmar=lambda *_: True)
     assert destino == raiz(tmp_path) / "50-30-XXXX" / "50-30-1570.pdf" and destino.exists()
+
+
+def test_gerar_desenho_mostra_previa_e_so_salva_ao_confirmar(painel, tmp_path):
+    """Voltar e corrigir: nada é salvo nem aprendido; SALVAR: vai para a pasta."""
+    for k, v in dict(esp="1,90", larg="1200", comp="2242", pedido_kg="1000").items():
+        painel.campos[k].setText(v)
+    painel.calcular()
+    painel.campos_carimbo["numero"].setText("50-99-0009")
+    painel.campos_carimbo["aprovador"].setText("Fulano")
+    vistos = []
+
+    def voltar(pdf, destino):
+        vistos.append((pdf.exists(), destino))
+        return False
+
+    assert painel.gerar_desenho(tmp_path / "saida", confirmar=voltar) is None
+    assert vistos == [(True, tmp_path / "saida" / "50-99-0009.pdf")]
+    assert not (tmp_path / "saida").exists()
+    assert "não salvo" in painel.resultado_pdf.text()
+    destino = painel.gerar_desenho(tmp_path / "saida", confirmar=lambda *_: True)
+    assert destino.exists() and str(destino) in painel.resultado_pdf.text()
+
+
+def test_ajuste_no_limite_fica_desligado(painel):
+    """+ reforço com todos os vãos preenchidos não muda nada: botão desligado."""
+    for k, v in dict(esp="1,90", larg="1200", comp="2242", pedido_kg="1000").items():
+        painel.campos[k].setText(v)
+    painel.calcular()
+    for _ in range(30):  # sobe até o topo
+        if not painel.botoes_ajuste["mais_reforco"].isEnabled():
+            break
+        painel.ajustar("reforco", 1)
+    assert not painel.botoes_ajuste["mais_reforco"].isEnabled()
+    assert "máximo" in painel.botoes_ajuste["mais_reforco"].toolTip()
+    antes = painel.ajustes
+    painel.ajustar("reforco", 1)  # clique "a mais" (atalho, teste): não conta
+    assert painel.ajustes == antes
+    assert painel.botoes_ajuste["menos_reforco"].isEnabled()
+
+
+class IAQueMuda(IAFalsa):
+    """Devolve a resposta pedida (para testar medidas e "disse que fez, mas não fez")."""
+
+    def __init__(self, resposta):
+        super().__init__()
+        self.resposta = resposta
+
+    def conversar(self, mensagens):
+        from desenho_paletes.servicos.conversa import interpretar
+
+        self.mensagens = mensagens
+        return interpretar(self.resposta)
+
+
+def test_ia_troca_a_medida_e_refaz_o_palete(painel):
+    """Usuário (2026-12-07): pediu comprimento 1300 → 1200 e nada mudou. Agora a IA devolve a
+    medida, o campo muda e o palete sai refeito, mantendo os ajustes já feitos."""
+    _preencher(painel, esp="2,25", larg="1200", comp="1300", pedido_kg="1000")
+    painel.calcular()
+    painel.ajustar("reforco", 1)
+    painel._cliente_ia = IAQueMuda({"resposta": "Troquei o comprimento.", "madeiras": 0,
+                                    "reforco": 0, "juntas": "manter",
+                                    "medidas": {"comprimento": 1200}})
+    painel.enviar_para_ia("troca o comprimento de 1300 para 1200", em_segundo_plano=False)
+    QApplication.processEvents()
+    assert painel.campos["comp"].text() == "1.200" and painel._pedido.comp == 1200
+    assert painel._valores["tamanho"].text().startswith("1.200 × 1.200")
+    assert painel.ajustes.reforco == 1
+    assert "comprimento da chapa 1300 → 1.200" in painel.texto_da_conversa()
+    # a IA diz que fez, mas a medida já era essa: o programa conta a verdade
+    painel.enviar_para_ia("troca o comprimento para 1200", em_segundo_plano=False)
+    QApplication.processEvents()
+    assert painel.texto_da_conversa().endswith(
+        "nada mudou no palete (já estava assim ou no limite).")
+
+
+def test_rodinha_gira_enquanto_a_ia_pensa(painel):
+    painel._cliente_ia = IAFalsa()
+    painel.enviar_para_ia("oi")  # em segundo plano: a resposta chega depois
+    assert painel.rodinha_ia.girando() and painel.status_ia.text() == "A IA está pensando"
