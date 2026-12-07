@@ -286,6 +286,20 @@ def _isometrica(pg, pr: PropostaCompleta, area: pymupdf.Rect):
             [pt(c.x1, c.y0, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
              pt(c.x1, c.y0, c.z1)],  # lado (x maior)
         ]
+        # ponta da madeira com a cava (10×30 no meio da face de baixo), como nos reais
+        meia, prof = CAVA_LARGURA / 2, CAVA_PROFUNDIDADE
+        if c.tipo == "cima":  # ponta = face da frente
+            m = (c.x0 + c.x1) / 2
+            faces[1] = [pt(c.x0, c.y1, c.z0), pt(m - meia, c.y1, c.z0),
+                        pt(m - meia, c.y1, c.z0 + prof), pt(m + meia, c.y1, c.z0 + prof),
+                        pt(m + meia, c.y1, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+                        pt(c.x0, c.y1, c.z1)]
+        elif c.tipo == "baixo":  # ponta = face do lado
+            m = (c.y0 + c.y1) / 2
+            faces[2] = [pt(c.x1, c.y0, c.z0), pt(c.x1, m - meia, c.z0),
+                        pt(c.x1, m - meia, c.z0 + prof), pt(c.x1, m + meia, c.z0 + prof),
+                        pt(c.x1, m + meia, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+                        pt(c.x1, c.y0, c.z1)]
         for f in faces:
             pg.draw_polyline(f + [f[0]], color=PRETO, fill=BRANCO, width=0.5)
         if c.tipo == "reforco":  # hachura na face de cima, igual à da vista de cima

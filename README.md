@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/área-logística_e_embalagem-blue?style=flat-square" alt="Área"/>
   <img src="https://img.shields.io/badge/tipo-rede_neural-purple?style=flat-square" alt="Tipo"/>
   <img src="https://img.shields.io/badge/custo-gratuito_e_local-success?style=flat-square" alt="Custo"/>
-  <img src="https://img.shields.io/badge/versão-0.6.14_em_desenvolvimento-orange?style=flat-square" alt="Versão"/>
+  <img src="https://img.shields.io/badge/versão-0.6.15_em_desenvolvimento-orange?style=flat-square" alt="Versão"/>
   <img src="https://img.shields.io/badge/idioma-pt--BR-green?style=flat-square" alt="Idioma"/>
 </p>
 
@@ -211,7 +211,7 @@ para a marcenaria — o CAD deixa de ser necessário (o DXF continua disponível
 |---|---|
 | Vista de cima | Madeiras e reforços em escala, **reforço hachurado**; cotas encadeadas na horizontal e, na vertical, da ponta até a 1ª madeira de baixo e dela até cada uma das outras |
 | Vista lateral | Madeira de cima de lado e a ponta das madeiras de baixo com a **cava** (10 × 30 mm) |
-| Vista 3D | Palete montado, reforço com a mesma hachura da vista de cima e setas "N PEÇAS COM X mm" — a lista de corte |
+| Vista 3D | Palete montado com a cava na ponta das madeiras, reforço com a mesma hachura da vista de cima e setas "N PEÇAS COM X mm" — a lista de corte |
 | Palete embalado | Desenho real do exemplo de carga fechada mais parecido, com fitas, cantoneiras e protetores; comprimento das fitas pela conta |
 | Embalagem | Pilhas, chapas, altura, filme plástico (largura do rolo, ou a conta quando o palete é maior) e peso máximo |
 | Revisões e carimbo | Tabela de revisões mantida a cada correção; **"Des.: IA"** (quem desenha é o modelo) e o nome de quem aprovou |
