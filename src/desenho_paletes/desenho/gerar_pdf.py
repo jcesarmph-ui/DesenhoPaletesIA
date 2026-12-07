@@ -118,6 +118,25 @@ def _hachura(pg, r: pymupdf.Rect, passo=3.0):
         k += passo
 
 
+def _hachura_poligono(pg, pontos, passo=3.0):
+    """A mesma hachura da vista de cima (retas a 45° na folha, a cada ``passo``), recortada
+    num polígono convexo — a face de cima do reforço no 3D."""
+    lados = list(zip(pontos, pontos[1:] + pontos[:1], strict=False))
+    somas = [p.x + p.y for p in pontos]
+    k = min(somas) + passo / 2
+    while k < max(somas):
+        cortes = []
+        for p, q in lados:  # onde a reta x + y = k cruza cada lado
+            sp, sq = p.x + p.y, q.x + q.y
+            if (sp - k) * (sq - k) <= 0 and sp != sq:
+                t = (k - sp) / (sq - sp)
+                cortes.append(p + (q - p) * t)
+        if len(cortes) >= 2:
+            cortes.sort(key=lambda c: c.x)
+            pg.draw_line(cortes[0], cortes[-1], color=PRETO, width=0.25)
+        k += passo
+
+
 # ---------------------------------------------------------------- vistas
 def _vista_de_cima(pg, pr: PropostaCompleta, area: pymupdf.Rect) -> float:
     cima = sorted((p for p in pr.pecas if p.tipo == "cima"), key=lambda p: p.x)
@@ -269,12 +288,8 @@ def _isometrica(pg, pr: PropostaCompleta, area: pymupdf.Rect):
         ]
         for f in faces:
             pg.draw_polyline(f + [f[0]], color=PRETO, fill=BRANCO, width=0.5)
-        if c.tipo == "reforco":  # hachura na face de cima
-            a, b, _, d = faces[0]
-            for t in (0.2, 0.4, 0.6, 0.8):
-                p1 = a + (b - a) * t
-                p2 = d + (b - a) * min(t + 0.25, 1)
-                pg.draw_line(p1, p2, color=PRETO, width=0.3)
+        if c.tipo == "reforco":  # hachura na face de cima, igual à da vista de cima
+            _hachura_poligono(pg, faces[0])
     return _pontos_das_setas(caixas, vaos, reforcos, pt)
 
 

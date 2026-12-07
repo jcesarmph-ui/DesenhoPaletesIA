@@ -121,3 +121,20 @@ def test_cotas_verticais_como_nos_reais(tmp_path):
 
     for valor in [ys[0], *(y - ys[0] for y in ys[1:]), 2000]:
         assert _mm(valor) in texto, valor
+
+
+def test_hachura_do_3d_igual_a_de_cima():
+    """Retas a 45° a cada 3 pt dentro da face, sem sair dela."""
+    from desenho_paletes.desenho.gerar_pdf import _hachura_poligono
+
+    P = pymupdf.Point
+    face = [P(0, 20), P(30, 0), P(60, 20), P(30, 40)]  # losango (face no 3D)
+    doc = pymupdf.open()
+    pg = doc.new_page()
+    _hachura_poligono(pg, face)
+    linhas = [it for d in pg.get_drawings() for it in d["items"] if it[0] == "l"]
+    assert len(linhas) >= 15
+    for _, a, b in linhas:
+        assert abs((a.x + a.y) - (b.x + b.y)) < 0.01  # 45°
+        for p in (a, b):
+            assert -0.01 <= p.x <= 60.01 and -0.01 <= p.y <= 40.01
