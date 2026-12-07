@@ -171,7 +171,8 @@ def _vista_de_cima(pg, pr: PropostaCompleta, area: pymupdf.Rect) -> float:
         _cota_h(pg, x0, x0 + (p.x + MADEIRA) * esc, topo, area.y0 + 12 + PASSO_COTA * i,
                 p.x + MADEIRA)
     # vertical, como nos reais (350 | 804 | 1542 | 2242): da ponta até a 1ª madeira de baixo
-    # (corrente) e, a partir da 1ª, a distância até cada uma das outras; por fora, o total
+    # (corrente) e, do começo da 1ª, até o FIM de cada uma das outras (como as horizontais:
+    # começa no começo de uma e termina no fim da outra — usuário, 2026-12-07); por fora, o total
     base = topo + pr.comprimento * esc
     coluna = 1
     if baixo:
@@ -179,8 +180,9 @@ def _vista_de_cima(pg, pr: PropostaCompleta, area: pymupdf.Rect) -> float:
         _cota_v(pg, topo, topo + primeira * esc, x0, x0 - PASSO_COTA, primeira)
         for k, p in enumerate(baixo[1:]):
             coluna = k + 1
-            _cota_v(pg, topo + primeira * esc, topo + p.y * esc, x0,
-                    x0 - PASSO_COTA * coluna, p.y - primeira)
+            fim = p.y + MADEIRA
+            _cota_v(pg, topo + primeira * esc, topo + fim * esc, x0,
+                    x0 - PASSO_COTA * coluna, fim - primeira)
     _cota_v(pg, topo, base, x0, x0 - PASSO_COTA * (coluna + 1), pr.comprimento)
     return esc
 

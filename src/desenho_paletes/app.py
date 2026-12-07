@@ -10,12 +10,21 @@ import ctypes
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from desenho_paletes.dados.repositorio import RepositorioRegras
 from desenho_paletes.interface.janela import FiltroRodaDoMouse, JanelaManual
+
+
+def _garantir_tela_cheia(janela) -> None:
+    """Se o Windows não maximizou de verdade, tira e põe de novo."""
+    tela = janela.screen().availableGeometry()
+    if janela.width() < tela.width() - 20 or janela.height() < tela.height() - 60:
+        janela.showNormal()
+        janela.setGeometry(tela)
+        janela.showMaximized()
 
 
 def main(argv: list[str]) -> int:
@@ -31,12 +40,12 @@ def main(argv: list[str]) -> int:
         app.setWindowIcon(QIcon(str(icone)))
     repo = RepositorioRegras(pasta / "regras.db")
     janela = JanelaManual(repo, pasta)
-    # sempre em tela cheia: mede o layout antes e repete depois de abrir (o Windows às
-    # vezes "perde" o maximizar da primeira vez — o mesmo aconteceu no Cálculo de Paletes)
-    janela.ensurePolished()
-    janela.setWindowState(Qt.WindowState.WindowMaximized)
+    # sempre em tela cheia. Medido em 2026-12-07: com setWindowState antes de mostrar, a
+    # janela dizia "maximizada" mas ficava com 1079×817. Pôr o tamanho da tela antes e
+    # conferir depois de abrir resolve.
+    janela.setGeometry(app.primaryScreen().availableGeometry())
     janela.showMaximized()
-    QTimer.singleShot(0, janela.showMaximized)
+    QTimer.singleShot(300, lambda: _garantir_tela_cheia(janela))
     QTimer.singleShot(500, janela._proposta.aquecer_ia)  # IA pronta antes da 1ª pergunta
     codigo = app.exec()
     repo.fechar()
