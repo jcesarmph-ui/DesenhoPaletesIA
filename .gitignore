@@ -34,3 +34,8 @@ modelos/
 
 # instruções do Claude Code: ficam só no PC (cópia no repositório privado claude-config)
 CLAUDE.md
+
+# empacotamento do .exe e o pacote gerado: só no PC (cópia no claude-config)
+empacotamento/
+dist/
+build/

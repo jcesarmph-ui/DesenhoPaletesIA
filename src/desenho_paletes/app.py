@@ -18,6 +18,24 @@ from desenho_paletes.dados.repositorio import RepositorioRegras
 from desenho_paletes.interface.janela import FiltroRodaDoMouse, JanelaManual
 
 
+def pasta_de_dados(argv: list[str]) -> Path:
+    """Onde ficam banco, rede treinada, logo e desenhos gerados.
+
+    1. a pasta passada no comando; 2. a que o lançador da rede avisa (DESENHO_PALETES_DADOS:
+    o programa roda numa cópia no PC, mas os dados são os da REDE, iguais para todos);
+    3. ``dados`` ao lado do .exe; 4. ``dados`` do projeto (desenvolvimento).
+    """
+    import os
+
+    if len(argv) > 1:
+        return Path(argv[1])
+    if os.environ.get("DESENHO_PALETES_DADOS"):
+        return Path(os.environ["DESENHO_PALETES_DADOS"])
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent / "dados"
+    return Path(__file__).resolve().parents[2] / "dados"
+
+
 def _garantir_tela_cheia(janela) -> None:
     """Se o Windows não maximizou de verdade, tira e põe de novo."""
     tela = janela.screen().availableGeometry()
@@ -28,7 +46,7 @@ def _garantir_tela_cheia(janela) -> None:
 
 
 def main(argv: list[str]) -> int:
-    pasta = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parents[2] / "dados"
+    pasta = pasta_de_dados(argv)
     pasta.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":  # a barra de tarefas não mostra o ícone do Python
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("mg.desenhopaletesia")
