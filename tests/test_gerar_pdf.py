@@ -109,3 +109,15 @@ def test_pdf_tem_o_palete_embalado(tmp_path):
                      f"longitudinal - {round(contas.fita_longitudinal)}mm (2x)"):
         assert esperado in texto, esperado
     assert "4875" not in texto and "2960" not in texto  # medidas do exemplo trocadas
+
+
+def test_cotas_verticais_como_nos_reais(tmp_path):
+    """Da ponta até a 1ª madeira de baixo; a partir dela, a distância até cada uma das
+    outras; por fora, o comprimento (real 50-99-1124: 350 | 804 | 1542 | 2242)."""
+    pr = propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000), RedeFalsa())
+    ys = sorted(p.y for p in pr.pecas if p.tipo == "baixo")
+    texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf"))[0].get_text().split()
+    from desenho_paletes.desenho.gerar_pdf import _mm
+
+    for valor in [ys[0], *(y - ys[0] for y in ys[1:]), 2000]:
+        assert _mm(valor) in texto, valor

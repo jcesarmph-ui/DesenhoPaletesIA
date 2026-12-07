@@ -78,13 +78,23 @@ def _seta(pg, ponta, de, tam=5.0):
     pg.draw_polyline([ponta, a, b, ponta], color=PRETO, fill=PRETO, width=0.3)
 
 
+TAM_COTA = 12.0  # número da cota grande, como nos desenhos reais
+PASSO_COTA = 21.0  # distância entre duas linhas de cota paralelas
+
+
+def topo_da_vista(area: pymupdf.Rect, pr: PropostaCompleta) -> float:
+    """Onde começa o palete na vista de cima (abaixo das cotas da horizontal)."""
+    n_cima = len([p for p in pr.pecas if p.tipo == "cima"])
+    return area.y0 + PASSO_COTA * max(n_cima - 1, 1) + 12
+
+
 def _cota_h(pg, x0, x1, y_ref, y_linha, valor):
     for x in (x0, x1):
         pg.draw_line((x, y_ref - 2), (x, y_linha - 3), color=PRETO, width=0.3)
     pg.draw_line((x0, y_linha), (x1, y_linha), color=PRETO, width=0.3)
     _seta(pg, (x0, y_linha), (x1, y_linha))
     _seta(pg, (x1, y_linha), (x0, y_linha))
-    _texto(pg, (x0 + x1) / 2, y_linha - 2.5, _mm(valor), 9, alinhar="centro")
+    _texto(pg, (x0 + x1) / 2, y_linha - 2.5, _mm(valor), TAM_COTA, alinhar="centro")
 
 
 def _cota_v(pg, y0, y1, x_ref, x_linha, valor):
@@ -93,7 +103,8 @@ def _cota_v(pg, y0, y1, x_ref, x_linha, valor):
     pg.draw_line((x_linha, y0), (x_linha, y1), color=PRETO, width=0.3)
     _seta(pg, (x_linha, y0), (x_linha, y1))
     _seta(pg, (x_linha, y1), (x_linha, y0))
-    _texto(pg, x_linha - 2.5, (y0 + y1) / 2, _mm(valor), 9, alinhar="centro", girar=90)
+    _texto(pg, x_linha - 2.5, (y0 + y1) / 2, _mm(valor), TAM_COTA, alinhar="centro",
+          girar=90)
 
 
 def _hachura(pg, r: pymupdf.Rect, passo=3.0):
@@ -112,10 +123,11 @@ def _vista_de_cima(pg, pr: PropostaCompleta, area: pymupdf.Rect) -> float:
     cima = sorted((p for p in pr.pecas if p.tipo == "cima"), key=lambda p: p.x)
     baixo = sorted((p for p in pr.pecas if p.tipo == "baixo"), key=lambda p: p.y)
     reforcos = [p for p in pr.pecas if p.tipo == "reforco"]
-    n_cotas_h = max(len(cima) - 1, 1)
-    topo = area.y0 + 16 * n_cotas_h + 10
-    esc = min((area.width - 90) / pr.largura, (area.y1 - topo) / pr.comprimento)
-    x0 = area.x0 + 85
+    topo = topo_da_vista(area, pr)
+    # à esquerda, uma coluna de cotas por madeira de baixo (+ a do comprimento)
+    margem = 12 + PASSO_COTA * max(len(baixo), 2)
+    esc = min((area.width - margem - 5) / pr.largura, (area.y1 - topo) / pr.comprimento)
+    x0 = area.x0 + margem
 
     def ret(p: Peca) -> pymupdf.Rect:
         return pymupdf.Rect(x0 + p.x * esc, topo + p.y * esc,
@@ -137,17 +149,24 @@ def _vista_de_cima(pg, pr: PropostaCompleta, area: pymupdf.Rect) -> float:
 
     # cotas: da borda esquerda até a borda direita de cada madeira de cima (a maior em cima)
     for i, p in enumerate(reversed(cima[1:])):
-        _cota_h(pg, x0, x0 + (p.x + MADEIRA) * esc, topo, area.y0 + 10 + 16 * i,
+        _cota_h(pg, x0, x0 + (p.x + MADEIRA) * esc, topo, area.y0 + 12 + PASSO_COTA * i,
                 p.x + MADEIRA)
+    # vertical, como nos reais (350 | 804 | 1542 | 2242): da ponta até a 1ª madeira de baixo
+    # (corrente) e, a partir da 1ª, a distância até cada uma das outras; por fora, o total
     base = topo + pr.comprimento * esc
-    _cota_v(pg, topo, base, x0, x0 - 60, pr.comprimento)
+    coluna = 1
     if baixo:
         primeira = baixo[0].y
-        _cota_v(pg, topo, topo + primeira * esc, x0, x0 - 20, primeira)
-        if len(baixo) > 1:
-            _cota_v(pg, topo + primeira * esc, topo + baixo[-1].y * esc, x0, x0 - 40,
-                    baixo[-1].y - primeira)
+        _cota_v(pg, topo, topo + primeira * esc, x0, x0 - PASSO_COTA, primeira)
+        for k, p in enumerate(baixo[1:]):
+            coluna = k + 1
+            _cota_v(pg, topo + primeira * esc, topo + p.y * esc, x0,
+                    x0 - PASSO_COTA * coluna, p.y - primeira)
+    _cota_v(pg, topo, base, x0, x0 - PASSO_COTA * (coluna + 1), pr.comprimento)
     return esc
+
+
+CAVA_PROFUNDIDADE, CAVA_LARGURA = 10.0, 30.0  # corte da madeira (Cálculo de Paletes)
 
 
 def _vista_lateral(pg, pr: PropostaCompleta, x: float, topo: float, esc: float):
@@ -155,9 +174,16 @@ def _vista_lateral(pg, pr: PropostaCompleta, x: float, topo: float, esc: float):
     m = MADEIRA * esc
     pg.draw_rect(pymupdf.Rect(x, topo, x + m, topo + pr.comprimento * esc), color=PRETO,
                  width=0.6)
+    fundo, prof, larg = x + 2 * m, CAVA_PROFUNDIDADE * esc, CAVA_LARGURA * esc
     for p in (q for q in pr.pecas if q.tipo == "baixo"):
+        # ponta da madeira de baixo (65×65) com a cava (10×30) no meio da face do chão,
+        # como nos desenhos reais
         y = topo + p.y * esc
-        pg.draw_rect(pymupdf.Rect(x + m, y, x + 2 * m, y + m), color=PRETO, width=0.6)
+        meio = y + m / 2
+        pg.draw_polyline([(x + m, y), (fundo, y), (fundo, meio - larg / 2),
+                          (fundo - prof, meio - larg / 2), (fundo - prof, meio + larg / 2),
+                          (fundo, meio + larg / 2), (fundo, y + m), (x + m, y + m),
+                          (x + m, y)], color=PRETO, width=0.6)
 
 
 @dataclass
@@ -540,9 +566,10 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     area_cima = pymupdf.Rect(moldura.x0 + 30, moldura.y0 + 18, moldura.x0 + 470,
                              moldura.y0 + 515)
     esc = _vista_de_cima(pg, proposta, area_cima)
-    n_cotas = max(len([p for p in proposta.pecas if p.tipo == "cima"]) - 1, 1)
-    topo = area_cima.y0 + 16 * n_cotas + 10
-    x_lateral = area_cima.x0 + 85 + proposta.largura * esc + 60
+    topo = topo_da_vista(area_cima, proposta)
+    n_baixo = len([p for p in proposta.pecas if p.tipo == "baixo"])
+    margem = 12 + PASSO_COTA * max(n_baixo, 2)
+    x_lateral = area_cima.x0 + margem + proposta.largura * esc + 60
     _vista_lateral(pg, proposta, x_lateral, topo, esc)
 
     # isométrica com as setas das peças (embaixo à esquerda)
