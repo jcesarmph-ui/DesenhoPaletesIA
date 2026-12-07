@@ -104,3 +104,64 @@ def test_texto_encosta_na_ponta_da_sua_seta():
     assert _ponta_da_seta(linhas, comeco) == (1000, 0)
     longe = dict(comeco, x=5000)
     assert _ponta_da_seta(linhas, longe) is None
+
+
+def _linhas_do_palete(pr):
+    """Os traços da isométrica do próprio programa (com a cava na ponta das madeiras), como
+    viriam do DXF: y para cima."""
+    from desenho_paletes.desenho.gerar_pdf import _caixas, _faces
+
+    def pt(x, y, z):
+        import math
+
+        return ((x - y) * math.cos(math.radians(30)), (x + y) * 0.5 - z)
+
+    linhas = []
+    for c in _caixas(pr):
+        for f in _faces(c, pt):
+            for (a, b), (c2, d) in zip(f, f[1:] + f[:1], strict=False):
+                linhas.append([a, -b, c2, -d])
+    return linhas
+
+
+def test_conta_as_madeiras_pelas_cavas():
+    """Usuário (2026-12-07): o palete fechado mostrou 2 madeiras com o proposto tendo 3."""
+    from desenho_paletes.base.gerador import Pedido
+    from desenho_paletes.leitura.cargas_fechadas import contar_madeiras
+    from desenho_paletes.servicos.proposta import Ajustes, propor
+
+    pr = propor(Pedido(esp=1.0, larg=1000, comp=2300, pedido_kg=1500), ajustes=Ajustes())
+    cima = sum(p.tipo == "cima" for p in pr.pecas)
+    baixo = sum(p.tipo == "baixo" for p in pr.pecas)
+    m = contar_madeiras(_linhas_do_palete(pr))
+    # as de cima correm no comprimento (lado maior)
+    assert (m["maior"], m["menor"], m["certo"]) == (cima, baixo, True)
+    assert contar_madeiras([[0, 0, 10, 10]]) is None  # sem cavas: não dá para saber
+
+
+def test_so_usa_desenho_com_as_mesmas_madeiras(tmp_path):
+    from desenho_paletes.servicos.embalagem import madeiras_do_palete, mesmas_madeiras
+
+    _banco(tmp_path)
+    desenhos = json.loads((tmp_path / DESENHOS).read_text(encoding="utf-8"))
+    desenhos[0]["madeiras"] = {"maior": 3, "menor": 3, "certo": True}
+    desenhos[1]["madeiras"] = {"maior": 2, "menor": 3, "certo": True}
+    (tmp_path / DESENHOS).write_text(json.dumps(desenhos), encoding="utf-8")
+    assert sugerir(tmp_path, 1200, 2242, (3, 3)).desenho["id"] == 1
+    # nenhum exemplo com 4 × 3: o PDF desenha a partir da proposta (desenho None)
+    s = sugerir(tmp_path, 1200, 2242, (4, 3))
+    assert s.desenho is None and s.embalagem == Embalagem(3, 2, 14, 4)
+    # exemplo com as mesmas madeiras, mas de tamanho muito diferente: também não serve
+    assert sugerir(tmp_path, 1200, 2242, (2, 3)).desenho is None
+    assert madeiras_do_palete(4, 3, comprimento=2000, largura=1000) == (4, 3)
+    assert madeiras_do_palete(4, 3, comprimento=1000, largura=2000) == (3, 4)
+    assert mesmas_madeiras({"maior": 3, "menor": 4, "certo": False}, (4, 3))  # quase quadrado
+    assert not mesmas_madeiras({"maior": 3, "menor": 4, "certo": True}, (4, 3))
+
+
+def test_arquivo_antigo_ganha_a_contagem(tmp_path):
+    from desenho_paletes.servicos.embalagem import ler_desenhos
+
+    _banco(tmp_path)
+    assert all("madeiras" in d for d in ler_desenhos(tmp_path).values())
+    assert "madeiras" in (tmp_path / DESENHOS).read_text(encoding="utf-8")  # guardada

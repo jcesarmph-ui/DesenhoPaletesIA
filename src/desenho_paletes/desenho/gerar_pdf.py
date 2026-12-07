@@ -280,33 +280,40 @@ def _isometrica(pg, pr: PropostaCompleta, area: pymupdf.Rect):
     vaos = [(a1, b0) for (_, a1), (b0, _) in zip(tops, tops[1:], strict=False) if b0 - a1 > 1]
     reforcos = [c for c in caixas if c.tipo == "reforco"]
     for c in caixas:
-        faces = [
-            [pt(c.x0, c.y0, c.z1), pt(c.x1, c.y0, c.z1), pt(c.x1, c.y1, c.z1),
-             pt(c.x0, c.y1, c.z1)],  # cima
-            [pt(c.x0, c.y1, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
-             pt(c.x0, c.y1, c.z1)],  # frente (y maior)
-            [pt(c.x1, c.y0, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
-             pt(c.x1, c.y0, c.z1)],  # lado (x maior)
-        ]
-        # ponta da madeira com a cava (10×30 no meio da face de baixo), como nos reais
-        meia, prof = CAVA_LARGURA / 2, CAVA_PROFUNDIDADE
-        if c.tipo == "cima":  # ponta = face da frente
-            m = (c.x0 + c.x1) / 2
-            faces[1] = [pt(c.x0, c.y1, c.z0), pt(m - meia, c.y1, c.z0),
-                        pt(m - meia, c.y1, c.z0 + prof), pt(m + meia, c.y1, c.z0 + prof),
-                        pt(m + meia, c.y1, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
-                        pt(c.x0, c.y1, c.z1)]
-        elif c.tipo == "baixo":  # ponta = face do lado
-            m = (c.y0 + c.y1) / 2
-            faces[2] = [pt(c.x1, c.y0, c.z0), pt(c.x1, m - meia, c.z0),
-                        pt(c.x1, m - meia, c.z0 + prof), pt(c.x1, m + meia, c.z0 + prof),
-                        pt(c.x1, m + meia, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
-                        pt(c.x1, c.y0, c.z1)]
+        faces = _faces(c, pt)
         for f in faces:
             pg.draw_polyline(f + [f[0]], color=PRETO, fill=BRANCO, width=0.5)
         if c.tipo == "reforco":  # hachura na face de cima, igual à da vista de cima
             _hachura_poligono(pg, faces[0])
     return _pontos_das_setas(caixas, vaos, reforcos, pt)
+
+
+def _faces(c: _Caixa, pt) -> list[list]:
+    """As 3 faces à vista de uma peça na isométrica (cima, frente, lado), com a cava na
+    ponta das madeiras."""
+    faces = [
+        [pt(c.x0, c.y0, c.z1), pt(c.x1, c.y0, c.z1), pt(c.x1, c.y1, c.z1),
+         pt(c.x0, c.y1, c.z1)],  # cima
+        [pt(c.x0, c.y1, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+         pt(c.x0, c.y1, c.z1)],  # frente (y maior)
+        [pt(c.x1, c.y0, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+         pt(c.x1, c.y0, c.z1)],  # lado (x maior)
+    ]
+    # ponta da madeira com a cava (10×30 no meio da face de baixo), como nos reais
+    meia, prof = CAVA_LARGURA / 2, CAVA_PROFUNDIDADE
+    if c.tipo == "cima":  # ponta = face da frente
+        m = (c.x0 + c.x1) / 2
+        faces[1] = [pt(c.x0, c.y1, c.z0), pt(m - meia, c.y1, c.z0),
+                    pt(m - meia, c.y1, c.z0 + prof), pt(m + meia, c.y1, c.z0 + prof),
+                    pt(m + meia, c.y1, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+                    pt(c.x0, c.y1, c.z1)]
+    elif c.tipo == "baixo":  # ponta = face do lado
+        m = (c.y0 + c.y1) / 2
+        faces[2] = [pt(c.x1, c.y0, c.z0), pt(c.x1, m - meia, c.z0),
+                    pt(c.x1, m - meia, c.z0 + prof), pt(c.x1, m + meia, c.z0 + prof),
+                    pt(c.x1, m + meia, c.z0), pt(c.x1, c.y1, c.z0), pt(c.x1, c.y1, c.z1),
+                    pt(c.x1, c.y0, c.z1)]
+    return faces
 
 
 def _pontos_das_setas(caixas, vaos, reforcos, pt) -> dict[str, list]:
@@ -580,11 +587,139 @@ def _vista_embalada(pg, pr: PropostaCompleta, carga: dict, area: pymupdf.Rect,
             _texto(pg, x0, y0 + tam * (0.9 + 1.25 * k), linha, tam, ITALICO)
 
 
+def _vista_embalada_gerada(pg, pr: PropostaCompleta, emb, area: pymupdf.Rect,
+                           limite: pymupdf.Rect, tam: float = 9.0):
+    """Palete fechado desenhado a partir da PROPOSTA (as mesmas madeiras do palete), quando
+    nenhum exemplo do ZWCAD tem essas madeiras (usuário, 2026-12-07: "se não tiver, é só
+    gerar, mas que fique com as quantidades de madeiras corretas; a escala não importa").
+
+    Isométrica igual à das peças: o palete, a carga em cima (dividida por pilha), as fitas
+    (transversais no lado menor, descendo até o chão; longitudinais no maior, até o palete),
+    cantoneiras onde a fita dobra na quina de cima e os protetores nos 4 cantos de cima.
+    """
+    contas = calcular_embalagem(pr)
+    L, C = pr.largura, pr.comprimento
+    base = 2 * MADEIRA
+    # altura da carga exagerada quando é baixa (só visualização: senão vira uma folha)
+    h = max(contas.altura_pilha, 0.15 * min(L, C))
+    Z = base + h
+    w = 0.02 * max(L, C)  # largura da fita (exagerada para aparecer)
+    b = 0.06 * min(L, C)  # protetor de canto
+
+    caixas = _caixas(pr)
+    protetores = [_Caixa(x, y, Z - b, x + b, y + b, Z + 0.15 * b, "protetor")
+                  for x, y in ((0, 0), (L - b, 0), (0, C - b), (L - b, C - b))]
+
+    def proj(x, y, z):
+        return (x - y) * COS30, (x + y) * SEN30 - z
+
+    cantos = [proj(x, y, z) for c in caixas + protetores for x in (c.x0, c.x1)
+              for y in (c.y0, c.y1) for z in (c.z0, c.z1)]
+    xs, ys = [u for u, _ in cantos], [v for _, v in cantos]
+    dentro = pymupdf.Rect(area.x0 + 10, area.y0 + 40, area.x1 - 10, area.y1 - 40)
+    esc = min(dentro.width / (max(xs) - min(xs)), dentro.height / (max(ys) - min(ys)))
+    ox = dentro.x0 + (dentro.width - (max(xs) - min(xs)) * esc) / 2 - min(xs) * esc
+    oy = dentro.y0 + (dentro.height - (max(ys) - min(ys)) * esc) / 2 - min(ys) * esc
+
+    def pt(x, y, z):
+        u, v = proj(x, y, z)
+        return pymupdf.Point(ox + u * esc, oy + v * esc)
+
+    def poligono(pontos, largura=0.5):
+        pg.draw_polyline(pontos + [pontos[0]], color=PRETO, fill=BRANCO, width=largura)
+
+    # palete (as mesmas peças da isométrica) e a carga em cima
+    for c in caixas:
+        for f in _faces(c, pt):
+            poligono(f)
+    for f in _faces(_Caixa(0, 0, base, L, C, Z, "carga"), pt):
+        poligono(f, 0.6)
+    nx, ny = pr.grade  # divisas entre as pilhas na face de cima
+    for i in range(1, nx):
+        pg.draw_line(pt(L * i / nx, 0, Z), pt(L * i / nx, C, Z), color=PRETO, width=0.3)
+    for j in range(1, ny):
+        pg.draw_line(pt(0, C * j / ny, Z), pt(L, C * j / ny, Z), color=PRETO, width=0.3)
+
+    # fitas: a transversal abraça o lado menor e desce até o chão (a conta soma o palete);
+    # a longitudinal corre no lado maior e desce só até o palete
+    alvos = {}
+    a = 2.2 * w  # cantoneira: um pedaço maior que a fita, dobrado na quina
+    m = w * 0.4  # quanto a cantoneira passa da fita de cada lado
+
+    def fita_em_x(yc, z_fim, tipo):  # corre ao longo de x, na posição y = yc
+        y0, y1 = yc - w / 2, yc + w / 2
+        poligono([pt(0, y0, Z), pt(L, y0, Z), pt(L, y1, Z), pt(0, y1, Z)], 0.4)
+        poligono([pt(L, y0, Z), pt(L, y1, Z), pt(L, y1, z_fim), pt(L, y0, z_fim)], 0.4)
+        for borda in (0.0, L - a):  # cantoneiras nas duas quinas de cima
+            poligono([pt(borda, y0 - m, Z), pt(borda + a, y0 - m, Z),
+                      pt(borda + a, y1 + m, Z), pt(borda, y1 + m, Z)], 0.4)
+        poligono([pt(L, y0 - m, Z), pt(L, y1 + m, Z), pt(L, y1 + m, Z - a),
+                  pt(L, y0 - m, Z - a)], 0.4)
+        alvos.setdefault(tipo, pt(L, yc, (Z + z_fim) / 2))
+        alvos.setdefault("cantoneira", pt(L, yc, Z - a / 2))
+
+    def fita_em_y(xc, z_fim, tipo):  # corre ao longo de y, na posição x = xc
+        x0, x1 = xc - w / 2, xc + w / 2
+        poligono([pt(x0, 0, Z), pt(x1, 0, Z), pt(x1, C, Z), pt(x0, C, Z)], 0.4)
+        poligono([pt(x0, C, Z), pt(x1, C, Z), pt(x1, C, z_fim), pt(x0, C, z_fim)], 0.4)
+        for borda in (0.0, C - a):
+            poligono([pt(x0 - m, borda, Z), pt(x1 + m, borda, Z),
+                      pt(x1 + m, borda + a, Z), pt(x0 - m, borda + a, Z)], 0.4)
+        poligono([pt(x0 - m, C, Z), pt(x1 + m, C, Z), pt(x1 + m, C, Z - a),
+                  pt(x0 - m, C, Z - a)], 0.4)
+        alvos.setdefault(tipo, pt(xc, C, (Z + z_fim) / 2))
+        alvos.setdefault("cantoneira_esq", pt(xc, C, Z - a / 2))
+
+    menor_em_x = L <= C  # a transversal corre no lado menor
+    for i in range(emb.transversais):
+        if menor_em_x:
+            fita_em_x(C * (i + 0.5) / emb.transversais, 0.0, "transversal")
+        else:
+            fita_em_y(L * (i + 0.5) / emb.transversais, 0.0, "transversal")
+    for i in range(emb.longitudinais):
+        if menor_em_x:
+            fita_em_y(L * (i + 0.5) / emb.longitudinais, base, "longitudinal")
+        else:
+            fita_em_x(C * (i + 0.5) / emb.longitudinais, base, "longitudinal")
+    for c in protetores:  # os de trás primeiro (os da frente cobrem)
+        for f in _faces(c, pt):
+            poligono(f, 0.5)
+    # cada texto aponta para uma peça do seu lado (as setas não cruzam o desenho)
+    alvos["protetor"] = pt(L, b / 2, Z - b / 2)  # protetor do canto da direita
+    alvos["cantoneira"] = alvos.get("cantoneira_esq", alvos.get("cantoneira"))
+
+    # textos com seta, como nos exemplos do ZWCAD: dois em cima, dois embaixo
+    textos = [
+        ("cantoneira", f"Cantoneira Polionda ({emb.cantoneiras}x)", "cima", "esq"),
+        ("protetor", f"Protetor de canto Polionda ({emb.protetores}x)", "cima", "dir"),
+        ("longitudinal", "Fita para arqueamento longitudinal - "
+                         f"{round(contas.fita_longitudinal)}mm ({emb.longitudinais}x)",
+         "baixo", "esq"),
+        ("transversal", "Fita para arqueamento transversal - "
+                        f"{round(contas.fita_transversal)}mm ({emb.transversais}x)",
+         "baixo", "dir"),
+    ]
+    for tipo, texto, onde, lado in textos:
+        larg = pymupdf.get_text_length(texto, fontname=ITALICO, fontsize=tam)
+        y = area.y0 + 14 if onde == "cima" else area.y1 - 6
+        if tipo == "longitudinal":
+            y -= 14  # mais alto que a transversal: as setas não se cruzam
+        x = max(limite.x0, area.x0) if lado == "esq" else min(limite.x1, area.x1) - larg
+        _texto(pg, x, y, texto, tam, ITALICO)
+        ponta = pymupdf.Point(x + larg / 2, y + (4 if onde == "cima" else -tam - 2))
+        alvo = alvos.get(tipo)
+        if alvo is not None:
+            pg.draw_line(ponta, alvo, color=PRETO, width=0.35)
+            _seta(pg, alvo, ponta, 4.0)
+
+
 # ---------------------------------------------------------------- folha
 def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None = None,
-              logo: Path | None = None, carga: dict | None = None) -> Path:
-    """``carga``: o exemplo de carga fechada a copiar (servicos/embalagem.sugerir); sem ele,
-    a folha sai sem a vista do palete fechado."""
+              logo: Path | None = None, carga: dict | None = None,
+              embalagem=None) -> Path:
+    """``carga``: o exemplo de carga fechada a copiar (servicos/embalagem.sugerir, já com as
+    mesmas madeiras do palete). Sem ele, com ``embalagem`` (quantidades), o palete fechado é
+    desenhado a partir da proposta; sem os dois, a folha sai sem a vista do palete fechado."""
     cb = carimbo or Carimbo()
     quando = (cb.data or date.today()).strftime("%d/%m/%y")
     doc = pymupdf.open()
@@ -613,15 +748,17 @@ def gerar_pdf(proposta: PropostaCompleta, destino: Path, carimbo: Carimbo | None
     _setas_das_pecas(pg, proposta, pontos, area_iso.x1 + 45, y_textos, passo)
 
     # palete fechado (alto à direita) e o texto da embalagem embaixo dele
-    if carga:  # começa abaixo do canto da tabela de revisões (servicos/revisao.CANTO)
+    if carga or embalagem:  # começa abaixo do canto da tabela de revisões (revisao.CANTO)
         # e à direita da vista lateral (os textos não podem cair em cima dela)
         fim_lateral = x_lateral + ALTURA_PALETE * esc + 12
         x_textos = max(moldura.x0 + 470, fim_lateral)
-        _vista_embalada(pg, proposta, carga,
-                        pymupdf.Rect(max(moldura.x0 + 560, x_textos + 60), moldura.y0 + 140,
-                                     moldura.x1 - 40, moldura.y0 + 445),
-                        pymupdf.Rect(x_textos, moldura.y0 + 128, moldura.x1 - 6,
-                                     moldura.y0 + 460))
+        area = pymupdf.Rect(max(moldura.x0 + 560, x_textos + 60), moldura.y0 + 140,
+                            moldura.x1 - 40, moldura.y0 + 445)
+        limite = pymupdf.Rect(x_textos, moldura.y0 + 128, moldura.x1 - 6, moldura.y0 + 460)
+        if carga:
+            _vista_embalada(pg, proposta, carga, area, limite)
+        else:
+            _vista_embalada_gerada(pg, proposta, embalagem, area, limite)
     _embalagem(pg, proposta, moldura.x1 - 300, moldura.y0 + 480)
     _revisoes(pg, cb, quando, moldura.x1, moldura.y0)
     _carimbo(pg, proposta, cb, quando,

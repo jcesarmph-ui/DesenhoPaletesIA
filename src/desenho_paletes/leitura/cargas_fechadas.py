@@ -223,9 +223,99 @@ def separar_exemplos(tracos: list[tuple], textos: list[dict]) -> list[dict]:
     return exemplos
 
 
+# ---------------------------------------------------------------- madeiras do exemplo
+# Usuário (2026-12-07): o palete fechado do PDF mostrou 2 madeiras quando o proposto tinha 3 —
+# "essa parte é importante para o marceneiro e a embalagem saberem como o palete vai ficar".
+# O desenho não diz quantas madeiras tem, mas toda ponta de madeira à vista tem a CAVA
+# desenhada (corte 10×30 no pé): contando as cavas de cada face, sai o número de madeiras.
+TAN30 = math.tan(math.radians(30))
+MAX_MADEIRAS = 8  # mais que isso numa face é leitura errada (nenhum palete real tem)
+
+
+def _cavas(linhas: list) -> list[tuple[int, float, float, float]]:
+    """Cavas achadas: (face, x, y, profundidade). face −1 = face da esquerda, +1 = direita.
+
+    Cava na isométrica = dois traços em pé, da mesma altura (a profundidade), afastados de
+    ~2 a 3 vezes essa altura; do alto de cada um sai o fundo da cava, inclinado a 30° (às
+    vezes cortado pela fita que passa na frente), e do pé de cada um sai a borda da madeira.
+    """
+    em_pe = [(a, min(b, d), max(b, d)) for a, b, c, d in linhas
+             if abs(a - c) < 0.3 and abs(b - d) > 0.5]
+    inclinadas = [s for s in linhas if abs(s[2] - s[0]) > 0.3
+                  and abs(abs((s[3] - s[1]) / (s[2] - s[0])) - TAN30) < 0.05]
+
+    def sai(x, y, tol, inc=None):
+        for a, b, c, d in inclinadas:
+            if math.hypot(a - x, b - y) < tol or math.hypot(c - x, d - y) < tol:
+                if inc is None or abs((d - b) / (c - a) - inc) < 0.06:
+                    return True
+        return False
+
+    achadas = []
+    for i, (x1, y1a, y1b) in enumerate(em_pe):
+        h = y1b - y1a
+        for x2, y2a, y2b in em_pe[i + 1:]:
+            if abs(h - (y2b - y2a)) > 0.1 * h or not 1.8 * h <= abs(x1 - x2) <= 3.3 * h:
+                continue
+            inc = (y2b - y1b) / (x2 - x1)
+            tol = 0.08 * h + 0.3
+            if (abs(abs(inc) - TAN30) > 0.06 or not sai(x1, y1b, tol, inc)
+                    or not sai(x2, y2b, tol, inc) or not sai(x1, y1a, tol)
+                    or not sai(x2, y2a, tol)):
+                continue
+            face = 1 if (y2b - y1b) * (x2 - x1) > 0 else -1
+            achadas.append((face, (x1 + x2) / 2, min(y1a, y2a), h))
+    if not achadas:
+        return []
+    # a cava é a MENOR forma desse tipo no desenho (fivelas e cantoneiras parecidas são maiores)
+    menor = min(c[3] for c in achadas)
+    achadas = [c for c in achadas if abs(c[3] - menor) < 0.15 * menor]
+    # uma madeira = uma posição na face: duas cavas uma em cima da outra (a fita passando na
+    # frente corta o desenho e a mesma ponta aparece duas vezes) contam uma vez só
+    unicas = []
+    for c in sorted(achadas, key=lambda c: c[2]):
+        if not any(c[0] == u[0] and abs(c[1] - u[1]) < 2 * c[3] for u in unicas):
+            unicas.append(c)
+    return unicas
+
+
+def contar_madeiras(linhas: list) -> dict | None:
+    """Madeiras do palete do exemplo: {"maior": nº de madeiras ao longo do lado maior,
+    "menor": ao longo do lado menor, "certo": False se não dá para saber qual lado é qual}.
+    None = não achou cavas nas duas faces (não dá para comparar com a proposta)."""
+    cavas = _cavas(linhas)
+    esq = [c for c in cavas if c[0] < 0]
+    dir_ = [c for c in cavas if c[0] > 0]
+    if len(esq) < 2 or len(dir_) < 2:
+        return None
+    for face in (esq, dir_):  # duas madeiras (mesmo juntas) ficam a 65 mm ≈ 6,5 cavas
+        xs = sorted(c[1] for c in face)
+        if any(b - a < 4 * face[0][3] for a, b in zip(xs, xs[1:], strict=False)):
+            return None  # cavas apertadas demais: leu outra coisa (pilha de chapas…)
+
+    # tamanho de cada face na folha: só os traços da caixa (em pé ou a 30°; as setas dos
+    # textos ficam de fora). O canto da frente é o ponto mais baixo; a face da esquerda vai
+    # dele até a ponta esquerda, a da direita até a ponta direita.
+    caixa = [s for s in linhas if abs(s[0] - s[2]) < 0.3
+             or abs(abs((s[3] - s[1]) / (s[2] - s[0])) - TAN30) < 0.05]
+    pontos = [(x, y) for a, b, c, d in caixa for x, y in ((a, b), (c, d))]
+    canto = min(pontos, key=lambda q: q[1])[0]
+    face_esq = canto - min(x for x, _ in pontos)
+    face_dir = max(x for x, _ in pontos) - canto
+    # as pontas que aparecem na face CURTA são das madeiras que correm ao longo do lado maior
+    curta, comprida = (esq, dir_) if face_esq <= face_dir else (dir_, esq)
+    if max(len(curta), len(comprida)) > MAX_MADEIRAS:  # leu traço de chapa como cava
+        return None
+    return {"maior": len(curta), "menor": len(comprida),
+            "certo": abs(face_esq - face_dir) > 0.1 * max(face_esq, face_dir)}
+
+
 def ler(dxf: Path) -> list[dict]:
     tracos, textos = _ler_entidades(Path(dxf))
-    return separar_exemplos(tracos, textos)
+    exemplos = separar_exemplos(tracos, textos)
+    for e in exemplos:
+        e["madeiras"] = contar_madeiras(e["linhas"])
+    return exemplos
 
 
 def main(argv: list[str]) -> None:

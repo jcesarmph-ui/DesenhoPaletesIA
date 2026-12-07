@@ -692,13 +692,17 @@ class PainelProposta(QWidget):
                          anteriores=list(ex.revisoes) if ex else [])
             raiz = self._pasta_dados or Path.cwd()
             pr = self.proposta
-            # palete fechado: o desenho do exemplo de carga fechada que mais se encaixa
-            sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura)
+            # palete fechado: o exemplo de carga fechada que mais se encaixa COM AS MESMAS
+            # MADEIRAS do palete proposto; sem exemplo assim, o PDF desenha a partir da proposta
+            madeiras = fechamento.madeiras_do_palete(
+                sum(p.tipo == "cima" for p in pr.pecas), sum(p.tipo == "baixo" for p in pr.pecas),
+                pr.comprimento, pr.largura)
+            sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura, madeiras)
             # pasta do cliente na pasta da marcenaria (em teste: cópia em dados/)
             onde = pasta or marcenaria.pasta_do_cliente(marcenaria.raiz(raiz), dados["numero"])
             final = onde / nome_do_arquivo(dados["numero"], letra)
             previa = gerar_pdf(pr, Path(tempfile.mkdtemp(prefix="previa_palete_")) / final.name,
-                               cb, raiz / "logo_mg_escuro.png", sug.desenho)
+                               cb, raiz / "logo_mg_escuro.png", sug.desenho, sug.embalagem)
             if not (confirmar or self._ver_previa)(previa, final):
                 self.resultado_pdf.setObjectName("dica")
                 self.resultado_pdf.setText("Desenho não salvo: voltou para corrigir.")

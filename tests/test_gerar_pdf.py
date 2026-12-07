@@ -138,3 +138,19 @@ def test_hachura_do_3d_igual_a_de_cima():
         assert abs((a.x + a.y) - (b.x + b.y)) < 0.01  # 45°
         for p in (a, b):
             assert -0.01 <= p.x <= 60.01 and -0.01 <= p.y <= 40.01
+
+
+def test_palete_fechado_desenhado_pela_proposta(tmp_path):
+    """Sem exemplo do ZWCAD com as mesmas madeiras: o PDF desenha o palete fechado a partir
+    da proposta, com as quantidades da embalagem e o comprimento das fitas da conta."""
+    from desenho_paletes.desenho.gerar_pdf import calcular_embalagem
+    from desenho_paletes.servicos.embalagem import Embalagem
+
+    pr = propor(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000), RedeFalsa())
+    contas = calcular_embalagem(pr)
+    texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf", embalagem=Embalagem(3, 2, 14, 4)))[
+        0].get_text()
+    for esperado in ("Protetor de canto Polionda (4x)", "Cantoneira Polionda (14x)",
+                     f"transversal - {round(contas.fita_transversal)}mm (3x)",
+                     f"longitudinal - {round(contas.fita_longitudinal)}mm (2x)"):
+        assert esperado in texto, esperado
