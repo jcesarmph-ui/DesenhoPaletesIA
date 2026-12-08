@@ -1,10 +1,16 @@
-# 🪵 Desenho de Paletes com IA
+<p align="center">
+  <b>🌐 Choose your language · Escolha o idioma</b><br/><br/>
+  <img src="https://img.shields.io/badge/✓_English-current-1F6FEB?style=for-the-badge" alt="English (current)"/>
+  <a href="README.pt-BR.md"><img src="https://img.shields.io/badge/Português-clique_para_ler_→-2EA043?style=for-the-badge" alt="Ler em português"/></a>
+</p>
+
+# 🪵 Pallet Design with AI
 
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
   <img src="https://img.shields.io/badge/PySide6-41CD52?style=for-the-badge&logo=qt&logoColor=white" alt="PySide6"/>
   <img src="https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" alt="scikit-learn"/>
-  <img src="https://img.shields.io/badge/Ollama-IA_local-000000?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama"/>
+  <img src="https://img.shields.io/badge/Ollama-local_AI-000000?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama"/>
   <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite"/>
   <img src="https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white" alt="pytest"/>
 </p>
@@ -17,395 +23,395 @@
   <img src="https://img.shields.io/badge/Claude_Code-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code"/>
 </p>
 <p align="center">
-  <img src="https://img.shields.io/badge/área-engenharia_e_embalagem-blue?style=flat-square" alt="Área"/>
-  <img src="https://img.shields.io/badge/tipo-IA_aplicada_(rede_neural_+_LLM)-purple?style=flat-square" alt="Tipo"/>
-  <img src="https://img.shields.io/badge/custo-gratuito_e_100%25_local-success?style=flat-square" alt="Custo"/>
-  <img src="https://img.shields.io/badge/testes-pytest_(120)-brightgreen?style=flat-square" alt="Testes"/>
-  <img src="https://img.shields.io/badge/idioma-pt--BR-green?style=flat-square" alt="Idioma"/>
-  <img src="https://img.shields.io/badge/versão-0.6.19_em_teste-orange?style=flat-square" alt="Versão"/>
+  <img src="https://img.shields.io/badge/area-engineering_and_packaging-blue?style=flat-square" alt="Area"/>
+  <img src="https://img.shields.io/badge/type-applied_AI_(neural_network_+_LLM)-purple?style=flat-square" alt="Type"/>
+  <img src="https://img.shields.io/badge/cost-free_and_100%25_local-success?style=flat-square" alt="Cost"/>
+  <img src="https://img.shields.io/badge/tests-pytest_(120)-brightgreen?style=flat-square" alt="Tests"/>
+  <img src="https://img.shields.io/badge/language-English-green?style=flat-square" alt="Language"/>
+  <img src="https://img.shields.io/badge/version-0.6.19_in_testing-orange?style=flat-square" alt="Version"/>
 </p>
 
 <p align="center">
-  <b>Programa que propõe o palete de madeira para uma carga de chapas de aço, conversa com quem
-  desenha e entrega a folha A3 pronta para a marcenaria — aprendendo com cada correção.</b><br/>
-  Rede neural treinada com centenas de desenhos reais, ajustes com um clique, conversa com uma
-  IA de linguagem que roda no próprio computador, manual vivo de regras, registro de lições,
-  desenho em PDF com vista 3D e palete embalado, revisões e pasta de cada cliente.
+  <b>A program that proposes the wooden pallet for a load of steel plates, chats with the
+  designer and delivers the A3 sheet ready for the carpentry shop — learning from every correction.</b><br/>
+  Neural network trained on hundreds of real drawings, one-click adjustments, conversation with a
+  language AI that runs on the computer itself, living rulebook, lessons log,
+  PDF drawing with 3D view and packed pallet, revisions and a folder for each customer.
 </p>
 
 <p align="center">
-  <a href="#-visão-geral">Visão Geral</a> •
-  <a href="#-em-números">Em números</a> •
-  <a href="#-telas">Telas</a> •
-  <a href="#-funcionalidades">Funcionalidades</a> •
-  <a href="#-a-ia-por-dentro">A IA por dentro</a> •
-  <a href="#-como-o-processo-funciona">Como funciona</a> •
-  <a href="#️-arquitetura">Arquitetura</a> •
-  <a href="#️-como-foi-desenvolvido">Desenvolvimento</a>
+  <a href="#-overview">Overview</a> •
+  <a href="#-in-numbers">In numbers</a> •
+  <a href="#-screens">Screens</a> •
+  <a href="#-features">Features</a> •
+  <a href="#-the-ai-inside">The AI inside</a> •
+  <a href="#-how-the-process-works">How it works</a> •
+  <a href="#️-architecture">Architecture</a> •
+  <a href="#️-how-it-was-built">Development</a>
 </p>
 
 ---
 
-## 🎯 Visão Geral
+## 🎯 Overview
 
-Cada pedido de chapas precisa de um palete próprio: tamanho, quantas madeiras, onde vão os
-reforços, quanto pesa, como fica embalado. Esse conhecimento estava só nos desenhos antigos e
-na cabeça de quem desenha. O programa transforma esses desenhos em uma **IA que propõe o
-palete**, e cada correção feita no dia a dia vira regra escrita e exemplo novo para a IA.
+Every order of plates needs its own pallet: size, how many timber pieces, where the
+reinforcements go, how much it weighs, how it is packed. That knowledge lived only in old drawings and
+in the heads of the people who draw. The program turns those drawings into an **AI that proposes the
+pallet**, and every correction made day to day becomes a written rule and a new example for the AI.
 
-| ❌ Problema | 💡 Solução | ✅ Resultado |
+| ❌ Problem | 💡 Solution | ✅ Result |
 |---|---|---|
-| Cada palete é desenhado do zero no CAD. | O programa **propõe o palete** a partir das medidas da chapa e do peso do pedido. | Proposta em segundos, já com lista de corte e peso. |
-| O reforço entra sem critério: o palete quebra e só então é refeito. | Uma **rede neural** aprendeu com centenas de desenhos quando há reforço e qual padrão usar. | Reforço sugerido antes de o palete quebrar (**54% → 84%** de acerto). |
-| O que se aprende com um problema não fica guardado. | **Manual vivo de regras** e botão **Registrar lição**. | O conhecimento deixa de depender da memória de uma pessoa. |
-| Corrigir a proposta exigiria saber programar. | **Conversa com a IA** em português do dia a dia ("está reforçado demais"). | Qualquer pessoa corrige; o palete sai refeito na hora. |
-| Desenho, lista de peças e embalagem feitos à mão. | Botão **GERAR DESENHO**: folha A3 no formato da empresa, com prévia. | PDF pronto para a marcenaria, sem abrir o CAD. |
-| Desenhos revisados se perdem entre versões. | **Revisão automática**: próxima letra, tabela de revisões mantida, anterior em obsoletos. | Histórico de cada palete organizado na pasta do cliente. |
+| Every pallet is drawn from scratch in CAD. | The program **proposes the pallet** from the plate dimensions and the order weight. | Proposal in seconds, already with cutting list and weight. |
+| Reinforcement is added without criteria: the pallet breaks and only then is redone. | A **neural network** learned from hundreds of drawings when reinforcement is needed and which pattern to use. | Reinforcement suggested before the pallet breaks (**54% → 84%** accuracy). |
+| What is learned from a problem is not kept. | **Living rulebook** and **Log lesson** button. | Knowledge no longer depends on one person's memory. |
+| Correcting the proposal would require knowing how to program. | **Conversation with the AI** in everyday language ("it is over-reinforced"). | Anyone can correct; the pallet is redone on the spot. |
+| Drawing, parts list and packing done by hand. | **GENERATE DRAWING** button: A3 sheet in the company format, with preview. | PDF ready for the carpentry shop, without opening CAD. |
+| Revised drawings get lost between versions. | **Automatic revision**: next letter, revision table kept up to date, previous one moved to obsolete. | History of each pallet organized in the customer folder. |
 
 ```mermaid
 mindmap
-  root((Desenho de Paletes IA))
-    Proposta
-      Tamanho e pilhas
-      Madeiras e reforços
-      Peso e lista de corte
-    Rede neural
-      Centenas de desenhos reais
-      Nº de madeiras
-      Padrão do reforço
-    Conversa com a IA
-      Ajustes por frase
-      Troca de medidas
-      Regra sugerida
-    Aprendizado
-      Manual de regras
-      Registrar lição
-      Retreino em segundos
-    Desenho A3
-      Vistas cotadas e 3D
-      Palete embalado
-      Revisões e obsoletos
+  root((Pallet Design AI))
+    Proposal
+      Size and stacks
+      Timber and reinforcements
+      Weight and cutting list
+    Neural network
+      Hundreds of real drawings
+      Number of timber pieces
+      Reinforcement pattern
+    Conversation with the AI
+      Adjustments by sentence
+      Dimension changes
+      Suggested rule
+    Learning
+      Rulebook
+      Log lesson
+      Retraining in seconds
+    A3 drawing
+      Dimensioned and 3D views
+      Packed pallet
+      Revisions and obsolete
 ```
 
-### 🎯 Objetivos
+### 🎯 Goals
 
-| | Objetivo |
+| | Goal |
 |---|---|
-| 📐 | Propor o palete certo para cada carga, sem começar do zero. |
-| 🪵 | **Não gastar madeira além do necessário** — e não faltar onde o palete quebra. |
-| 🧠 | Encontrar o **critério do reforço** que ninguém tinha escrito. |
-| 📖 | Guardar cada aprendizado como regra, com o motivo e a data. |
-| 🖨️ | Entregar o desenho pronto para a marcenaria e a embalagem, sem CAD. |
-| 🔒 | Tudo **gratuito e local**: nenhum dado sai do computador. |
+| 📐 | Propose the right pallet for each load, without starting from scratch. |
+| 🪵 | **Not use more timber than needed** — and not fall short where the pallet breaks. |
+| 🧠 | Find the **reinforcement criterion** that nobody had written down. |
+| 📖 | Keep every lesson as a rule, with the reason and the date. |
+| 🖨️ | Deliver the drawing ready for the carpentry shop and packing, without CAD. |
+| 🔒 | Everything **free and local**: no data leaves the computer. |
 
-## 📊 Em números
+## 📊 In numbers
 
-| | Número | O que significa |
+| | Number | What it means |
 |---|---|---|
-| 📄 | **684 desenhos lidos** | PDFs de paletes lidos pelo programa (carimbo, cotas, lista de peças por OCR). |
-| 🧪 | **403 exemplos** de material → palete | Base de treino da rede neural, mais os paletes aprovados no uso. |
-| 🎯 | **Reforço: 54% → 84%** | Acerto das regras escritas × rede neural, em desenhos que ela nunca viu. |
-| 💬 | **8 de 8 frases** em ~20 s | IA de linguagem escolhida por teste, num notebook sem placa de vídeo. |
-| 📦 | **79 exemplos** de palete embalado | Separados traço a traço do arquivo de CAD da engenharia. |
-| ✅ | **120 testes automáticos** | Leitura, regras, rede, desenho e telas testados com dados fictícios. |
-| 🐍 | **~6.200 linhas** de código + **~1.800** de testes | Python em camadas independentes. |
-| 🏷️ | **Versão `v0.6.19`** | Em teste com quem desenha os paletes. |
+| 📄 | **684 drawings read** | Pallet PDFs read by the program (title block, dimensions, parts list via OCR). |
+| 🧪 | **403 examples** of material → pallet | Training base of the neural network, plus the pallets approved in use. |
+| 🎯 | **Reinforcement: 54% → 84%** | Accuracy of the written rules × neural network, on drawings it has never seen. |
+| 💬 | **8 of 8 sentences** in ~20 s | Language AI chosen by testing, on a laptop without a graphics card. |
+| 📦 | **79 examples** of packed pallet | Separated line by line from the engineering CAD file. |
+| ✅ | **120 automated tests** | Reading, rules, network, drawing and screens tested with fictitious data. |
+| 🐍 | **~6,200 lines** of code + **~1,800** of tests | Python in independent layers. |
+| 🏷️ | **Version `v0.6.19`** | In testing with the people who draw the pallets. |
 
-## 📸 Telas
+## 📸 Screens
 
-> Todas as imagens usam dados **100% fictícios** (pedidos, regras e números de desenho inventados).
+> All images use **100% fictitious** data (invented orders, rules and drawing numbers).
 
 <p align="center">
-  <img src="docs/telas/01_proposta_escuro.png" alt="Proposta" width="100%"/><br/>
-  <i>Proposta: o pedido à esquerda, o palete em escala no meio (reforço hachurado) e, à direita, tamanho, pilhas, peso, chance de reforço, lista de corte e os ajustes.</i>
+  <img src="docs/telas/01_proposta_escuro.png" alt="Proposal" width="100%"/><br/>
+  <i>Proposal: the order on the left, the pallet to scale in the middle (hatched reinforcement) and, on the right, size, stacks, weight, reinforcement chance, cutting list and the adjustments.</i>
 </p>
 
 <p align="center">
-  <img src="docs/telas/04_conversa_ia.png" alt="Conversa com a IA" width="100%"/><br/>
-  <i>Conversa com a IA (resposta real do modelo local): "troque o comprimento de 1300 para 1200" refaz o palete; "está reforçado demais" tira reforço; uma frase com cara de regra vira <b>regra sugerida</b>, que só entra no manual se a pessoa aprovar.</i>
+  <img src="docs/telas/04_conversa_ia.png" alt="Conversation with the AI" width="100%"/><br/>
+  <i>Conversation with the AI (real answer from the local model): "change the length from 1300 to 1200" redoes the pallet; "it is over-reinforced" removes reinforcement; a sentence that looks like a rule becomes a <b>suggested rule</b>, which only enters the rulebook if the person approves it.</i>
 </p>
 
 | | |
 |---|---|
-| <img src="docs/telas/06_desenho_a3.png" alt="Desenho A3"/><br/><i>Folha A3 gerada: vista de cima cotada, lateral com cava, 3D com as peças, palete embalado, embalagem, revisões e carimbo.</i> | <img src="docs/telas/09_palete_fechado.png" alt="Palete embalado"/><br/><i>Palete embalado com as mesmas madeiras do proposto: fitas de arqueamento (comprimento pela conta), cantoneiras e protetores.</i> |
-| <img src="docs/telas/05_previa.png" alt="Prévia"/><br/><i>Prévia antes de salvar: "SALVAR NA PASTA" grava na pasta do cliente e ensina a rede; "Voltar e corrigir" não grava nada.</i> | <img src="docs/telas/02_quatro_pilhas_claro.png" alt="Quatro pilhas, modo claro"/><br/><i>Quatro pilhas em grade 2 × 2, com a madeira do meio centrada na divisa; modo claro.</i> |
+| <img src="docs/telas/06_desenho_a3.png" alt="A3 drawing"/><br/><i>Generated A3 sheet: dimensioned top view, side view with notch, 3D with the parts, packed pallet, packaging, revisions and title block.</i> | <img src="docs/telas/09_palete_fechado.png" alt="Packed pallet"/><br/><i>Packed pallet with the same timber as the proposed one: strapping bands (length by calculation), corner protectors and edge guards.</i> |
+| <img src="docs/telas/05_previa.png" alt="Preview"/><br/><i>Preview before saving: "SAVE TO FOLDER" writes to the customer folder and teaches the network; "Go back and correct" saves nothing.</i> | <img src="docs/telas/02_quatro_pilhas_claro.png" alt="Four stacks, light mode"/><br/><i>Four stacks in a 2 × 2 grid, with the middle timber centered on the boundary; light mode.</i> |
 
 <details>
-<summary>🖼️ Mais telas</summary>
+<summary>🖼️ More screens</summary>
 
 | | |
 |---|---|
-| <img src="docs/telas/07_manual_de_regras.png" alt="Manual de regras"/><br/><i>Manual vivo de regras: lista com pesquisa e a ficha (o quê, por quê, exemplo, origem, versão e quem salvou).</i> | <img src="docs/telas/08_registrar_licao.png" alt="Registrar lição"/><br/><i>Registrar lição: palete que quebrou, fez barriga ou saiu reforçado demais vira regra e exemplo de correção.</i> |
-| <img src="docs/telas/03_ajustes_no_limite.png" alt="Ajustes no limite"/><br/><i>Ajustes: "+ reforço" desligado quando todos os vãos já têm reforço.</i> | |
+| <img src="docs/telas/07_manual_de_regras.png" alt="Rulebook"/><br/><i>Living rulebook: list with search and the record card (what, why, example, origin, version and who saved).</i> | <img src="docs/telas/08_registrar_licao.png" alt="Log lesson"/><br/><i>Log lesson: a pallet that broke, sagged or came out over-reinforced becomes a rule and a correction example.</i> |
+| <img src="docs/telas/03_ajustes_no_limite.png" alt="Adjustments at the limit"/><br/><i>Adjustments: "+ reinforcement" switched off when every span already has reinforcement.</i> | |
 
 </details>
 
-## ✨ Funcionalidades
+## ✨ Features
 
-### 📐 Proposta do palete
+### 📐 Pallet proposal
 
-| Função | O que faz |
+| Function | What it does |
 |---|---|
-| Pedido | Espessura, largura e comprimento da chapa, peso total do pedido, nº de paletes e de pilhas. |
-| Grade de pilhas | Pilhas lado a lado em grade (2 → dobra a largura; 4 → 2 × 2), a mais perto de quadrada. |
-| Contas | Peso de cada chapa (aço 7,85 g/cm³), chapas por pilha, altura da carga, peso do palete pela madeira e peso por palete. |
-| Madeiras | Nº de madeiras de cima e de baixo escolhido pela rede neural; com várias pilhas, **uma madeira no meio, centrada na divisa**. |
-| Reforço | Padrão do reforço escolhido pela rede (vão inteiro no meio, tocos nas pontas), com a **chance de precisar** mostrada. |
-| Limites | Palete até 3000 mm (chapa maior fica centralizada, com a sobra de cada lado avisada); aviso acima de 4 t. |
-| Lista de corte | "N × comprimento — madeira de cima / de baixo / reforço", pronta para a marcenaria. |
+| Order | Thickness, width and length of the plate, total order weight, number of pallets and of stacks. |
+| Stack grid | Stacks side by side in a grid (2 → doubles the width; 4 → 2 × 2), the closest to square. |
+| Calculations | Weight of each plate (steel 7.85 g/cm³), plates per stack, load height, pallet weight from the timber and weight per pallet. |
+| Timber | Number of top and bottom timber pieces chosen by the neural network; with several stacks, **one timber in the middle, centered on the boundary**. |
+| Reinforcement | Reinforcement pattern chosen by the network (full span in the middle, blocks at the ends), with the **chance of needing it** shown. |
+| Limits | Pallet up to 3000 mm (a larger plate is centered, with the overhang on each side flagged); warning above 4 t. |
+| Cutting list | "N × length — top / bottom / reinforcement timber", ready for the carpentry shop. |
 
-### 🎛️ Ajustes e aprendizado
+### 🎛️ Adjustments and learning
 
-| Função | O que faz |
+| Function | What it does |
 |---|---|
-| + / − madeira | Mais ou menos madeiras; o palete é redesenhado na hora. |
-| + / − reforço | Próximo padrão que gasta mais (ou menos) madeira naquele palete — nunca mais que o necessário. |
-| Duas madeiras juntas | Entre pilhas, quando uma madeira só no meio não aguenta. |
-| Botões no limite | Desligam sozinhos quando não há mais o que mudar, com a dica do porquê. |
-| Retreino | Ao salvar o desenho, o palete aprovado vira exemplo (vale mais que um desenho antigo) e a rede é retreinada em segundos. |
-| Registrar lição | Quebrou / Fez barriga / Reforçado demais / Outro problema → regra no manual + correção como exemplo + retreino. |
+| + / − timber | More or fewer timber pieces; the pallet is redrawn on the spot. |
+| + / − reinforcement | Next pattern that uses more (or less) timber on that pallet — never more than needed. |
+| Two timbers together | Between stacks, when a single timber in the middle cannot hold. |
+| Buttons at the limit | Switch off by themselves when there is nothing left to change, with a tip explaining why. |
+| Retraining | When the drawing is saved, the approved pallet becomes an example (worth more than an old drawing) and the network is retrained in seconds. |
+| Log lesson | Broke / Sagged / Over-reinforced / Other problem → rule in the rulebook + correction as an example + retraining. |
 
-### 💬 Conversa com a IA
+### 💬 Conversation with the AI
 
-| Função | O que faz |
+| Function | What it does |
 |---|---|
-| Frase do dia a dia | "coloca outra encostada", "gastou madeira à toa", "usa duas juntas no meio" viram os mesmos ajustes dos botões. |
-| Troca de medidas | "o comprimento é 1200" muda o pedido e o palete sai refeito, mantendo os ajustes já feitos. |
-| Conferência | Uma linha do programa mostra o que mudou de verdade ("nada mudou no palete" quando a IA diz que fez e não fez). |
-| Regra sugerida | Frase com cara de regra ("sempre", "toda", "acima de") vira regra escrita, que a pessoa **aprova ou descarta**. |
-| Rodinha | Mostra que a IA está pensando; a tela não trava. |
-| Local e gratuita | Modelo aberto rodando no próprio computador: nada sai da empresa. |
+| Everyday sentence | "put another one alongside", "wasted timber for nothing", "use two together in the middle" become the same adjustments as the buttons. |
+| Dimension changes | "the length is 1200" changes the order and the pallet is redone, keeping the adjustments already made. |
+| Verification | A line from the program shows what really changed ("nothing changed in the pallet" when the AI says it did and did not). |
+| Suggested rule | A sentence that looks like a rule ("always", "every", "above") becomes a written rule, which the person **approves or discards**. |
+| Spinner | Shows that the AI is thinking; the screen does not freeze. |
+| Local and free | Open model running on the computer itself: nothing leaves the company. |
 
-### 📖 Manual vivo de regras
+### 📖 Living rulebook
 
-| Função | O que faz |
+| Function | What it does |
 |---|---|
-| Ficha da regra | Título, regra (o quê), por quê, exemplo, origem, ativa ou não. |
-| Histórico | Versão, quem salvou e quando; aviso se outra pessoa salvou a mesma regra antes. |
-| Lixeira | Excluir manda para a Lixeira, de onde se restaura ou exclui de vez. |
-| Pesquisa | Busca no título, no texto e no motivo. |
+| Rule card | Title, rule (what), why, example, origin, active or not. |
+| History | Version, who saved and when; warning if someone else saved the same rule before. |
+| Recycle bin | Deleting sends to the Recycle bin, from where it is restored or deleted for good. |
+| Search | Searches the title, the text and the reason. |
 
-### 🖨️ Desenho A3 em PDF
+### 🖨️ A3 drawing in PDF
 
-| Parte da folha | O que mostra |
+| Part of the sheet | What it shows |
 |---|---|
-| Vista de cima | Madeiras e reforços em escala, **reforço hachurado**, cotas encadeadas na horizontal e na vertical. |
-| Vista lateral | Madeira de cima de lado e a ponta das madeiras de baixo com a **cava**. |
-| Vista 3D | Palete montado, cava na ponta, reforço hachurado e setas "N PEÇAS COM X mm". |
-| Palete embalado | Exemplo real de carga fechada **com as mesmas madeiras** do proposto (contadas pelas cavas do desenho), ou desenhado a partir da proposta. |
-| Embalagem | Pilhas, chapas, altura, filme plástico e peso máximo da embalagem completa. |
-| Revisões e carimbo | Tabela de revisões, material, tolerância, número do desenho e do produto, peso calculado; **Des.: IA** e quem aprovou. |
-| Prévia | A folha inteira na tela antes de salvar. |
+| Top view | Timber and reinforcements to scale, **hatched reinforcement**, chained dimensions horizontally and vertically. |
+| Side view | Top timber seen from the side and the end of the bottom timber with the **notch**. |
+| 3D view | Assembled pallet, notch at the end, hatched reinforcement and arrows "N PIECES WITH X mm". |
+| Packed pallet | Real example of a closed load **with the same timber** as the proposed one (counted from the notches in the drawing), or drawn from the proposal. |
+| Packaging | Stacks, plates, height, plastic film and maximum weight of the complete package. |
+| Revisions and title block | Revision table, material, tolerance, drawing and product number, calculated weight; **Drawn by: AI** and who approved. |
+| Preview | The whole sheet on screen before saving. |
 
-### 🔁 Revisões e pastas
+### 🔁 Revisions and folders
 
-| Função | O que faz |
+| Function | What it does |
 |---|---|
-| Número do desenho | Sai sozinho do código do produto. |
-| Pasta do cliente | O PDF vai para a pasta do cliente pelo código (clientes menores numa pasta de diversos). |
-| Corrigir palete existente | Abre o desenho antigo, lê medidas e tabela de revisões por **OCR**, a pessoa confere, e sai a próxima revisão. |
-| Obsoletos | A revisão anterior vai para a pasta de obsoletos, sem apagar nada. |
-| DXF | O desenho também sai em DXF para o CAD, como extra. |
+| Drawing number | Comes out by itself from the product code. |
+| Customer folder | The PDF goes to the customer folder by code (smaller customers in a folder of miscellaneous). |
+| Correct existing pallet | Opens the old drawing, reads dimensions and revision table by **OCR**, the person checks, and the next revision comes out. |
+| Obsolete | The previous revision goes to the obsolete folder, nothing is deleted. |
+| DXF | The drawing also comes out as DXF for CAD, as an extra. |
 
-### 🌗 Visual e uso em rede
+### 🌗 Look and network use
 
-| Função | O que faz |
+| Function | What it does |
 |---|---|
-| "Prancheta azul" | Fonte Consolas, quadriculado de desenho técnico, modo escuro e claro (botão sol/lua). |
-| Tela cheia | Abre sempre ocupando a tela inteira. |
-| Pasta da rede | Lançador copia o programa para o PC uma vez por versão; regras, rede treinada e desenhos ficam na rede, iguais para todos. |
-| Banco seguro em rede | SQLite em modo de diário tradicional, transações curtas e cópia de segurança diária. |
+| "Blue drafting board" | Consolas font, technical-drawing grid, dark and light mode (sun/moon button). |
+| Full screen | Always opens occupying the whole screen. |
+| Network folder | Launcher copies the program to the PC once per version; rules, trained network and drawings stay on the network, the same for everyone. |
+| Safe network database | SQLite in traditional journal mode, short transactions and daily backup. |
 
-## 🧠 A IA por dentro
+## 🧠 The AI inside
 
-O programa usa **duas IAs diferentes**, cada uma no que faz melhor:
+The program uses **two different AIs**, each doing what it does best:
 
-| | Rede neural (scikit-learn) | IA de linguagem (Ollama) |
+| | Neural network (scikit-learn) | Language AI (Ollama) |
 |---|---|---|
-| Para quê | Decidir **o palete**: nº de madeiras e padrão do reforço. | Entender **o que a pessoa escreveu**. |
-| Aprende com | Os desenhos reais e cada palete aprovado. | Já vem treinada; recebe as regras do manual. |
-| Saída | Números que o programa transforma em palete. | Ajustes, medidas e regra sugerida, num formulário fixo conferido pelo programa. |
-| Tempo | Instantâneo; retreino em segundos. | ~20 s por resposta num notebook sem placa de vídeo. |
+| What for | Deciding **the pallet**: number of timber pieces and reinforcement pattern. | Understanding **what the person wrote**. |
+| Learns from | The real drawings and every approved pallet. | Comes already trained; receives the rules from the rulebook. |
+| Output | Numbers that the program turns into a pallet. | Adjustments, dimensions and suggested rule, in a fixed form checked by the program. |
+| Time | Instant; retraining in seconds. | ~20 s per answer on a laptop without a graphics card. |
 
-### Rede neural: corrigir as regras, não substituí-las
+### Neural network: correcting the rules, not replacing them
 
 ```mermaid
 flowchart LR
-    subgraph E["Entrada"]
-        E1[Medidas da chapa]
-        E2[Espessura e peso]
-        E3[Resposta das regras]
+    subgraph E["Input"]
+        E1[Plate dimensions]
+        E2[Thickness and weight]
+        E3[Answer from the rules]
     end
-    subgraph O["Camada oculta (16 neurônios)"]
+    subgraph O["Hidden layer (16 neurons)"]
         O1((n))
         O2((n))
         O3((n))
     end
-    subgraph S["Saída"]
-        S1[Madeiras de cima]
-        S2[Madeiras de baixo]
-        S3[Tem reforço?]
-        S4[Padrão do reforço]
+    subgraph S["Output"]
+        S1[Top timber]
+        S2[Bottom timber]
+        S3[Has reinforcement?]
+        S4[Reinforcement pattern]
     end
     E1 & E2 & E3 --> O1 & O2 & O3
     O1 & O2 & O3 --> S1 & S2 & S3 & S4
 ```
 
-A rede recebe as medidas **e a resposta das regras escritas**, e aprende onde as regras erram.
-Ela foi medida em **validação cruzada separada por item** (revisões do mesmo item nunca ficam
-uma no treino e outra na prova), em desenhos que ela nunca viu:
+The network receives the dimensions **and the answer from the written rules**, and learns where the rules are wrong.
+It was measured with **cross-validation separated by item** (revisions of the same item never end up
+one in training and another in the test), on drawings it has never seen:
 
-| O que decide | Só as regras | Rede neural |
+| What it decides | Rules only | Neural network |
 |---|---|---|
-| Madeiras de cima | 68% | **72%** |
-| Madeiras de baixo | 79% | **82%** |
-| Tem reforço | 54% | **84%** |
-| Padrão do reforço (13 padrões) | 28% (o mais comum) | **58%** |
+| Top timber | 68% | **72%** |
+| Bottom timber | 79% | **82%** |
+| Has reinforcement | 54% | **84%** |
+| Reinforcement pattern (13 patterns) | 28% (the most common) | **58%** |
 
 <details>
-<summary><b>De onde vieram os exemplos</b></summary>
+<summary><b>Where the examples came from</b></summary>
 
-| Origem | O que forneceu |
+| Source | What it provided |
 |---|---|
-| Desenhos em PDF | Carimbo, medidas do item, cotas e peso do palete. |
-| Lista de peças (OCR local) | "N PEÇAS COM X mm": madeiras e reforços. |
-| Arquivo de CAD (DXF) | Cotas exatas pela geometria; hachura = reforço; exemplos de palete embalado. |
-| Uso do programa | Cada palete aprovado e cada lição registrada. |
-| Gerador pelas regras | Exemplos fictícios para os testes. |
+| PDF drawings | Title block, item dimensions, dimension lines and pallet weight. |
+| Parts list (local OCR) | "N PIECES WITH X mm": timber and reinforcements. |
+| CAD file (DXF) | Exact dimensions from the geometry; hatching = reinforcement; packed pallet examples. |
+| Use of the program | Every approved pallet and every lesson logged. |
+| Generator from the rules | Fictitious examples for the tests. |
 
 </details>
 
 <details>
-<summary><b>Como a IA de linguagem foi escolhida</b></summary>
+<summary><b>How the language AI was chosen</b></summary>
 
-Dois modelos abertos e pequenos foram testados com 8 frases do dia a dia, escritas de um jeito
-diferente dos exemplos dados à IA:
+Two small open models were tested with 8 everyday sentences, written differently
+from the examples given to the AI:
 
-| Modelo | Acertos | Tempo por resposta |
+| Model | Correct | Time per answer |
 |---|---|---|
-| gemma3:4b | 6 de 8 | ~34 s |
-| **qwen3:4b** | **8 de 8** | **~18 s** |
+| gemma3:4b | 6 of 8 | ~34 s |
+| **qwen3:4b** | **8 of 8** | **~18 s** |
 
-A resposta vem num formulário fixo (JSON Schema) e é conferida antes de mexer na proposta. Cada
-medida vai com o nome ("LARGURA da chapa", "COMPRIMENTO da chapa") para não haver confusão; a
-parte fixa das instruções fica guardada entre perguntas e o modelo é carregado ao abrir o
-programa, o que levou a resposta de 1–1,5 min para ~20 s.
+The answer comes in a fixed form (JSON Schema) and is checked before touching the proposal. Each
+dimension goes with its name ("plate WIDTH", "plate LENGTH") to avoid confusion; the
+fixed part of the instructions is kept between questions and the model is loaded when the
+program opens, which brought the answer down from 1–1.5 min to ~20 s.
 
 </details>
 
-## 🔁 Como o processo funciona
+## 🔁 How the process works
 
 ```mermaid
 flowchart LR
-    A[Pedido: chapa + peso] --> B[Regras + rede neural]
-    B --> C[Proposta de palete]
-    C --> D{Pessoa avalia}
-    D -- "botões ou conversa" --> E[Ajuste: + madeira, − reforço,<br/>nova medida...]
+    A[Order: plate + weight] --> B[Rules + neural network]
+    B --> C[Pallet proposal]
+    C --> D{Person reviews}
+    D -- "buttons or conversation" --> E[Adjustment: + timber, − reinforcement,<br/>new dimension...]
     E --> C
-    D -- "deu problema" --> L[Registrar lição]
-    L --> R[(Manual de regras)]
+    D -- "problem occurred" --> L[Log lesson]
+    L --> R[(Rulebook)]
     R --> B
-    D -- "GERAR DESENHO" --> P[Prévia A3]
-    P -- "Voltar e corrigir" --> C
-    P -- "SALVAR NA PASTA" --> F[PDF na pasta do cliente]
-    F --> X[(Palete aprovado vira exemplo)]
-    X -- "retreino em segundos" --> B
+    D -- "GENERATE DRAWING" --> P[A3 preview]
+    P -- "Go back and correct" --> C
+    P -- "SAVE TO FOLDER" --> F[PDF in the customer folder]
+    F --> X[(Approved pallet becomes an example)]
+    X -- "retraining in seconds" --> B
 ```
 
 ```mermaid
 flowchart LR
-    A["Nº do produto"] --> B["Nº do desenho<br/>sai sozinho"]
-    B --> C[Pasta do cliente]
-    C --> D{Já existe?}
-    D -- "não" --> E[Emissão inicial: rev A]
-    D -- "sim" --> F[Próxima revisão]
-    F --> G[Anterior vai para OBSOLETO]
+    A["Product no."] --> B["Drawing no.<br/>comes out by itself"]
+    B --> C[Customer folder]
+    C --> D{Already exists?}
+    D -- "no" --> E[Initial issue: rev A]
+    D -- "yes" --> F[Next revision]
+    F --> G[Previous goes to OBSOLETE]
 ```
 
-| Cor | Significado |
+| Color | Meaning |
 |---|---|
-| 🔴 Vermelho | Só o botão principal (PROPOR PALETE, SALVAR) e erros. |
-| 🟡 Amarelo | Avisos e a regra sugerida pela IA, esperando aprovação. |
-| 🟢 Verde | Deu certo (✔ salvou) e as respostas da IA na conversa. |
-| 🔵 Azul | O que a pessoa escreveu e o destaque da "Prancheta azul". |
+| 🔴 Red | Only the main button (PROPOSE PALLET, SAVE) and errors. |
+| 🟡 Yellow | Warnings and the rule suggested by the AI, awaiting approval. |
+| 🟢 Green | It worked (✔ saved) and the AI's answers in the conversation. |
+| 🔵 Blue | What the person wrote and the highlight of the "Blue drafting board". |
 
-## 🏗️ Arquitetura
+## 🏗️ Architecture
 
 ```mermaid
 flowchart TB
     subgraph I["interface (PySide6)"]
-        I1[Proposta e conversa]
-        I2[Manual de regras]
-        I3[Lição, prévia, revisões]
+        I1[Proposal and conversation]
+        I2[Rulebook]
+        I3[Lesson, preview, revisions]
     end
     subgraph S["servicos"]
-        S1[proposta]
-        S2[conversa com a IA]
-        S3[aprendizado e lição]
-        S4[embalagem, revisão, pasta]
+        S1[proposal]
+        S2[conversation with the AI]
+        S3[learning and lesson]
+        S4[packaging, revision, folder]
     end
-    subgraph N["rede + base"]
-        N1[rede neural MLP]
-        N2[base de exemplos e gerador]
+    subgraph N["network + base"]
+        N1[MLP neural network]
+        N2[example base and generator]
     end
-    subgraph D["desenho + leitura"]
-        D1[gerar PDF e DXF]
-        D2[leitores de PDF, OCR e DXF]
+    subgraph D["drawing + reading"]
+        D1[generate PDF and DXF]
+        D2[PDF, OCR and DXF readers]
     end
-    subgraph G["dados"]
-        G1[(SQLite: regras)]
-        G2[(exemplos e aprovados)]
+    subgraph G["data"]
+        G1[(SQLite: rules)]
+        G2[(examples and approved)]
     end
     I --> S
     S --> N
     S --> D
     S --> G
-    S2 -. "localhost" .-> O[Ollama no próprio PC]
+    S2 -. "localhost" .-> O[Ollama on the PC itself]
 ```
 
-As camadas não se conhecem para cima: as regras e a rede não sabem nada da tela, e a tela não
-fala com o banco direto. Isso permite testar tudo com dados fictícios e trocar a interface ou o
-modelo de IA sem mexer no resto.
+The layers do not know about each other upwards: the rules and the network know nothing about the screen, and the screen does not
+talk to the database directly. This allows testing everything with fictitious data and swapping the interface or the
+AI model without touching the rest.
 
-## 🛠️ Tecnologias
+## 🛠️ Technologies
 
-| Tecnologia | Aplicação no projeto |
+| Technology | Application in the project |
 |---|---|
-| **Python 3.12** | Linguagem de todo o projeto. |
-| **PySide6** | Interface: proposta, conversa, manual, lição e prévia. |
-| **scikit-learn** (MLP) | Rede neural que escolhe madeiras e reforço. |
-| **Ollama** (qwen3:4b) | IA de linguagem local para a conversa. |
-| **PyMuPDF** | Ler os desenhos antigos e gerar a folha A3 em vetor. |
-| **RapidOCR** | Ler a lista de peças e a tabela de revisões, no próprio PC. |
-| **ezdxf** | Ler o arquivo de CAD e gerar o desenho em DXF. |
-| **SQLite** | Manual de regras, preparado para pasta de rede. |
-| **PyInstaller** | Programa com lançador para a pasta da rede. |
-| **pytest** + **ruff** | 120 testes automáticos e padrão de código. |
-| **Claude Code** | Desenvolvimento assistido por IA. |
+| **Python 3.12** | Language of the whole project. |
+| **PySide6** | Interface: proposal, conversation, rulebook, lesson and preview. |
+| **scikit-learn** (MLP) | Neural network that chooses timber and reinforcement. |
+| **Ollama** (qwen3:4b) | Local language AI for the conversation. |
+| **PyMuPDF** | Reading the old drawings and generating the A3 sheet as vectors. |
+| **RapidOCR** | Reading the parts list and the revision table, on the PC itself. |
+| **ezdxf** | Reading the CAD file and generating the DXF drawing. |
+| **SQLite** | Rulebook, prepared for a network folder. |
+| **PyInstaller** | Program with launcher for the network folder. |
+| **pytest** + **ruff** | 120 automated tests and code standard. |
+| **Claude Code** | AI-assisted development. |
 
-## 🛠️ Como foi desenvolvido
+## 🛠️ How it was built
 
-- Desenhos e regras **reais nunca vão para o GitHub**: testes e imagens usam dados fictícios.
-- Antes de criar uma IA nova, foi testado o que já existia pronto (bibliotecas e modelos abertos).
-- Cada etapa numa branch com Pull Request e versão própria (versionamento semântico).
-- Cada regra de negócio confirmada com quem desenha os paletes antes de virar código.
-- Desenvolvido com **Claude Code** como par de programação, com testes a cada etapa.
+- Real drawings and rules **never go to GitHub**: tests and images use fictitious data.
+- Before creating a new AI, what already existed ready-made (libraries and open models) was tested.
+- Each step in a branch with a Pull Request and its own version (semantic versioning).
+- Each business rule confirmed with the people who draw the pallets before becoming code.
+- Developed with **Claude Code** as a pair-programming partner, with tests at every step.
 
-### 🗺️ Roteiro
+### 🗺️ Roadmap
 
-- [x] **0.1** — Ler os desenhos existentes (carimbo, medidas, cotas) e montar o inventário
-- [x] **0.2** — Manual vivo de regras (tela + SQLite, Lixeira, aviso de conflito)
-- [x] **0.3** — Base de exemplos: lista de peças por OCR, desenhos do CAD pela geometria, gerador fictício
-- [x] **0.4** — Rede neural que propõe madeiras e reforço; tela de proposta
-- [x] **0.5** — Desenho gerado: DXF e folha A3 em PDF, revisão de palete existente
-- [x] **0.6** — Ajustes, retreino, lições, conversa com a IA, palete embalado, prévia, pasta do cliente
-- [x] Programa na pasta da rede para o teste com quem desenha os paletes
-- [ ] **1.0.0** — Ajustes pedidos no teste; desenhos direto na pasta da marcenaria
-- [ ] Paletes para trapézios
-- [ ] Pedidos chegando por e-mail já viram proposta de palete
+- [x] **0.1** — Read the existing drawings (title block, dimensions, dimension lines) and build the inventory
+- [x] **0.2** — Living rulebook (screen + SQLite, Recycle bin, conflict warning)
+- [x] **0.3** — Example base: parts list by OCR, CAD drawings by geometry, fictitious generator
+- [x] **0.4** — Neural network that proposes timber and reinforcement; proposal screen
+- [x] **0.5** — Generated drawing: DXF and A3 sheet in PDF, revision of an existing pallet
+- [x] **0.6** — Adjustments, retraining, lessons, conversation with the AI, packed pallet, preview, customer folder
+- [x] Program in the network folder for testing with the people who draw the pallets
+- [ ] **1.0.0** — Adjustments requested in testing; drawings straight to the carpentry shop folder
+- [ ] Pallets for trapezoids
+- [ ] Orders arriving by e-mail already turn into a pallet proposal
 
 <details>
-<summary>📁 Estrutura do repositório</summary>
+<summary>📁 Repository structure</summary>
 
 ```
 src/desenho_paletes/
@@ -422,19 +428,19 @@ docs/telas/      imagens do README (dados fictícios)
 ```
 </details>
 
-## 🧠 Competências demonstradas
+## 🧠 Demonstrated skills
 
-| Área | Competências |
+| Area | Skills |
 |---|---|
-| Inteligência artificial | Rede neural (MLP), validação cruzada por grupo, IA de linguagem local com saída estruturada, aprendizado contínuo com o uso |
-| Dados | Extração de PDF e CAD, OCR, montagem de base de treino, limpeza e conferência |
-| Engenharia | Regras de palete e embalagem, desenho técnico gerado por código (cotas, vistas, 3D) |
-| Desenvolvimento | Python em camadas, PySide6, SQLite em rede, testes automáticos, empacotamento |
+| Artificial intelligence | Neural network (MLP), group cross-validation, local language AI with structured output, continuous learning from use |
+| Data | PDF and CAD extraction, OCR, building a training base, cleaning and checking |
+| Engineering | Pallet and packaging rules, technical drawing generated by code (dimensions, views, 3D) |
+| Development | Layered Python, PySide6, SQLite on a network, automated tests, packaging |
 
 ---
 
 <div align="center">
 
-**Cada palete que quebrava virava só um desenho novo. Agora vira conhecimento — e a próxima proposta já sai melhor.**
+**Every pallet that broke used to become just a new drawing. Now it becomes knowledge — and the next proposal already comes out better.**
 
 </div>
