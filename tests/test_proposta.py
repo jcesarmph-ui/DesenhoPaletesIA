@@ -1,7 +1,7 @@
 """Testes do serviço de proposta (pedido fictício)."""
 
 from desenho_paletes.base.gerador import Pedido
-from desenho_paletes.servicos.proposta import propor
+from desenho_paletes.servicos.proposta import Ajustes, propor
 
 
 class RedeFalsa:
@@ -100,3 +100,19 @@ def test_um_toco_que_quase_fecha_o_vao_vira_um_so():
         313.3, 313.3]
     xs = [0, 315, 630, 945]  # vãos de 250
     assert [p.largura for p in _reforcos_da_fileira(xs, 100, "0|1|150")] == [150, 150]
+
+
+def test_mais_e_menos_madeira_de_baixo_redistribui_por_igual():
+    pedido = Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000)
+
+    def baixo(a):
+        return sorted(pc.y for pc in propor(pedido, None, a).pecas if pc.tipo == "baixo")
+
+    base = baixo(Ajustes())
+    mais = baixo(Ajustes(madeiras_baixo=1))
+    menos = baixo(Ajustes(madeiras_baixo=-1))
+    assert len(mais) == len(base) + 1 and len(menos) == max(len(base) - 1, 2)
+    passos = {round(b - a, 3) for a, b in zip(mais, mais[1:], strict=False)}
+    assert len(passos) == 1  # espaçamento igual
+    assert baixo(Ajustes(madeiras_baixo=-50)) == baixo(Ajustes(madeiras_baixo=-51))  # mínimo 2
+    assert Ajustes(madeiras_baixo=1).texto() == "madeiras de baixo +1"

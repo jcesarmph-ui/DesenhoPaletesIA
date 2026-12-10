@@ -43,17 +43,22 @@ class Ajustes:
 
     madeiras: madeiras de cima a mais (+) ou a menos (−) — por pilha, quando há várias;
     reforco: degraus na `ESCADA_REFORCO` (+ = mais reforçado, − = menos);
-    juntas: duas madeiras juntas entre as pilhas, no lugar de uma no meio.
+    juntas: duas madeiras juntas entre as pilhas, no lugar de uma no meio;
+    madeiras_baixo: madeiras de baixo (transversais) a mais (+) ou a menos (−); todas
+    são redistribuídas por igual, como nas de cima.
     """
 
     madeiras: int = 0
     reforco: int = 0
     juntas: bool = False
+    madeiras_baixo: int = 0
 
     def texto(self) -> str:
         partes = []
         if self.madeiras:
             partes.append(f"madeiras {self.madeiras:+d}")
+        if self.madeiras_baixo:
+            partes.append(f"madeiras de baixo {self.madeiras_baixo:+d}")
         if self.reforco:
             partes.append(f"reforço {self.reforco:+d}")
         if self.juntas:
@@ -159,7 +164,11 @@ def propor(pedido: Pedido, modelo=None, ajustes: Ajustes = Ajustes()) -> Propost
         grupos = [espalhar(0, lado_menor, max(n_cima + ajustes.madeiras, 2))]
     xs = sorted({x for g in grupos for x in g})
     ponta = distancia_corrente(lado_maior)
-    ys = espalhar(ponta, lado_maior - ponta, max(n_baixo, 2))
+    # madeiras de baixo: no máximo uma a cada 130 mm (madeira + vão do tamanho dela)
+    vao_util = lado_maior - 2 * ponta - LARGURA_MADEIRA
+    maximo_baixo = max(int(vao_util // (2 * LARGURA_MADEIRA)) + 1, n_baixo, 2)
+    qtd_baixo = min(max(n_baixo + ajustes.madeiras_baixo, 2), maximo_baixo)
+    ys = espalhar(ponta, lado_maior - ponta, qtd_baixo)
     pecas = [Peca(x, 0, LARGURA_MADEIRA, lado_maior, "cima") for x in xs]
     pecas += [Peca(0, y, lado_menor, LARGURA_MADEIRA, "baixo") for y in ys]
 

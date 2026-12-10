@@ -237,10 +237,14 @@ class PainelProposta(QWidget):
         self._passo_ajuste: dict[str, tuple[str, int]] = {}
         self.botoes_ajuste: dict[str, QPushButton] = {}
         for i, (chave, texto, dica, campo, passo) in enumerate((
-            ("mais_madeira", "+ madeira", "Precisa de mais apoio: uma madeira de cima a mais "
-             "(por pilha, quando há várias)", "madeiras", 1),
-            ("menos_madeira", "− madeira", "Reforçado demais: uma madeira de cima a menos",
-             "madeiras", -1),
+            ("mais_madeira", "+ madeira (longitudinal)", "Precisa de mais apoio: uma madeira "
+             "de cima (longitudinal) a mais (por pilha, quando há várias)", "madeiras", 1),
+            ("menos_madeira", "− madeira (longitudinal)", "Reforçado demais: uma madeira de "
+             "cima (longitudinal) a menos", "madeiras", -1),
+            ("mais_madeira_baixo", "+ madeira (transversal)", "Uma madeira de baixo "
+             "(transversal) a mais, todas redistribuídas por igual", "madeiras_baixo", 1),
+            ("menos_madeira_baixo", "− madeira (transversal)", "Uma madeira de baixo "
+             "(transversal) a menos, todas redistribuídas por igual", "madeiras_baixo", -1),
             ("mais_reforco", "+ reforço", "Precisa de mais reforço entre as madeiras",
              "reforco", 1),
             ("menos_reforco", "− reforço", "Reforçado demais: menos reforço (gasta menos "
@@ -262,19 +266,19 @@ class PainelProposta(QWidget):
                                      "cada pilha, encostadas")
         self.botao_juntas.toggled.connect(self._trocar_juntas)
         self.botao_juntas.hide()  # só com mais de uma pilha lado a lado
-        grade_ajuste.addWidget(self.botao_juntas, 2, 0, 1, 2)
+        grade_ajuste.addWidget(self.botao_juntas, 3, 0, 1, 2)
         self.botao_licao = QPushButton("Registrar lição")
         self.botao_licao.setCursor(Qt.CursorShape.PointingHandCursor)
         self.botao_licao.setToolTip("Palete que quebrou, fez barriga ou saiu reforçado demais: "
                                     "vira regra no manual e a rede aprende com a correção")
         self.botao_licao.clicked.connect(lambda: self.registrar_licao())
         self.botao_licao.setVisible(self._repo is not None)
-        grade_ajuste.addWidget(self.botao_licao, 3, 0, 1, 2)
+        grade_ajuste.addWidget(self.botao_licao, 4, 0, 1, 2)
         self.resultado_licao = QLabel()
         self.resultado_licao.setObjectName("ok")
         self.resultado_licao.setWordWrap(True)
         self.resultado_licao.hide()  # só ocupa lugar quando tem texto
-        grade_ajuste.addWidget(self.resultado_licao, 4, 0, 1, 2)
+        grade_ajuste.addWidget(self.resultado_licao, 5, 0, 1, 2)
         lado.addLayout(grade_ajuste)
         self.info_ajustes = QLabel()
         self.info_ajustes.setObjectName("dica")
@@ -490,6 +494,8 @@ class PainelProposta(QWidget):
         preenchidos — pedido do usuário), com a dica dizendo por quê."""
         limites = {"mais_madeira": "Já está no máximo de madeiras",
                    "menos_madeira": "Já está no mínimo de madeiras (2)",
+                   "mais_madeira_baixo": "Já está no máximo de madeiras de baixo",
+                   "menos_madeira_baixo": "Já está no mínimo de madeiras de baixo (2)",
                    "mais_reforco": "Já está no máximo de reforço: todos os vãos preenchidos",
                    "menos_reforco": "Já está sem reforço"}
         for chave, b in self.botoes_ajuste.items():
@@ -885,7 +891,8 @@ class PainelProposta(QWidget):
             a = self.ajustes
             self.ajustes = Ajustes(
                 a.madeiras + resposta.madeiras, a.reforco + resposta.reforco,
-                a.juntas if resposta.juntas is None else resposta.juntas)
+                a.juntas if resposta.juntas is None else resposta.juntas,
+                a.madeiras_baixo)
             self.botao_juntas.blockSignals(True)
             self.botao_juntas.setChecked(self.ajustes.juntas)
             self.botao_juntas.blockSignals(False)
