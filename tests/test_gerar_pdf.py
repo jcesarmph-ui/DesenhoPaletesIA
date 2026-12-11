@@ -37,7 +37,7 @@ def test_pdf_quatro_pilhas(tmp_path):
     pr = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
     texto = pymupdf.open(gerar_pdf(pr, tmp_path / "p.pdf"))[0].get_text()
     assert "3 PEÇAS COM 1000mm" in texto and "4 Pilhas de" in texto
-    assert {"432,5", "800"} <= set(texto.split())  # madeira do meio
+    assert {"433", "800"} <= set(texto.split())  # madeira do meio
 
 
 def test_cada_seta_na_sua_peca_espalhadas():

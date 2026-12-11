@@ -49,6 +49,9 @@ class Carimbo:
 
     numero: str = "50-XX-NNNN"
     produto: str = ""
+    cliente: str = ""  # código do cliente: sai "63-014 (BLK000060)"; vazio: só "99-811"
+    # aumento da letra de Aprov., Des., Data e Peso (pedido de 2026-12-11: de 25% a 50%)
+    aumento_letra: float = 1.4
     desenhista: str = ""
     aprovador: str = ""
     data: date | None = None
@@ -460,39 +463,45 @@ def _carimbo(pg, pr: PropostaCompleta, cb: Carimbo, quando: str, r: pymupdf.Rect
     col = (r.x0 + 85, r.x0 + 150, r.x1 - 190, r.x1 - 45)
 
     def caixa(x0, y0, x1, y1, titulo, valor="", tam=10, centro=True):
+        """Caixa do carimbo; o valor fica centrado na horizontal e na vertical (pedido de
+        2026-12-11) e diminui sozinho se não couber."""
         pg.draw_rect(pymupdf.Rect(x0, y0, x1, y1), color=PRETO, width=0.6)
         _texto(pg, x0 + 2, y0 + 8, titulo, 6.5)
         if valor:
-            if centro:
-                _texto(pg, (x0 + x1) / 2, y1 - 5, valor, tam, alinhar="centro")
-            else:
-                _texto(pg, x0 + 4, y1 - 5, valor, tam)
+            while tam > 6 and pymupdf.get_text_length(valor, fontname=FONTE,
+                                                      fontsize=tam) > (x1 - x0) - 6:
+                tam -= 0.5
+            _texto(pg, (x0 + x1) / 2, (y0 + y1) / 2 + tam * 0.35 + 2, valor, tam,
+                   alinhar="centro")
+
+    g = 10 * cb.aumento_letra
+    produto = f"{cb.produto} ({cb.cliente})" if cb.cliente and cb.produto else cb.produto
 
     y = [r.y0 + i * h for i in range(6)]
     caixa(r.x0, y[0], col[2], y[1], "Material:", cb.material)
     caixa(col[2], y[0], col[3], y[1], "Tolerancia geral: ±30", "")
     _texto(pg, col[2] + 2, y[1] - 4, "Tolerancia angular: -", 6.5)
     caixa(col[3], y[0], r.x1, y[1], "", "A3", 14)
-    caixa(r.x0, y[1], col[0], y[2], "Aprov.:", cb.aprovador, centro=False)
-    caixa(r.x0, y[2], col[0], y[3], "Des.:", cb.desenhista, centro=False)
+    caixa(r.x0, y[1], col[0], y[2], "Aprov.:", cb.aprovador, g)
+    caixa(r.x0, y[2], col[0], y[3], "Des.:", cb.desenhista, g)
     caixa(col[0], y[1], col[1], y[3], "Escala:", "S/esc.", 11)
     caixa(col[1], y[1], r.x1, y[3], "")
     if logo and Path(logo).exists():
         pg.insert_image(pymupdf.Rect(col[1] + 40, y[1] + 6, r.x1 - 40, y[3] - 6),
                         filename=str(logo), keep_proportion=True)
-    caixa(r.x0, y[3], col[0], y[4], "Data:", quando, centro=False)
+    caixa(r.x0, y[3], col[0], y[4], "Data:", quando, g)
     esp, larg, comp = pr.pedido.esp, pr.pedido.larg, pr.pedido.comp
     denom = pymupdf.Rect(col[0], y[3], col[2] + 40, y[4])
     caixa(*denom, "Denom.  Prod.:")
-    _texto(pg, denom.x0 + denom.width / 2, y[3] + 19, "Palete de madeira para chapa", 9,
+    _texto(pg, denom.x0 + denom.width / 2, y[3] + h / 2 - 1, "Palete de madeira para chapa", 9,
            alinhar="centro")
-    _texto(pg, denom.x0 + denom.width / 2, y[4] - 3,
+    _texto(pg, denom.x0 + denom.width / 2, y[3] + h / 2 + 10,
            f"{_br(esp)} x {_mm(larg)} x {_mm(comp)}", 9, alinhar="centro")
     caixa(col[2] + 40, y[3], r.x1, y[4], "N/No.", cb.numero, 17)
     caixa(r.x0, y[4], col[0], y[5], "")
     _diedro(pg, pymupdf.Rect(r.x0, y[4], col[0], y[5]))
-    caixa(col[0], y[4], r.x1 - 60, y[5], "No Produto:", cb.produto, 10)
-    caixa(r.x1 - 60, y[4], r.x1, y[5], "Peso calc. (kg)", _mm(round(pr.peso_palete_kg)), 10)
+    caixa(col[0], y[4], r.x1 - 60, y[5], "No Produto:", produto, 10)
+    caixa(r.x1 - 60, y[4], r.x1, y[5], "Peso calc. (kg)", _mm(round(pr.peso_palete_kg)), g)
 
 
 def _diedro(pg, r: pymupdf.Rect):

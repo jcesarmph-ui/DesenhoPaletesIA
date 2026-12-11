@@ -313,7 +313,8 @@ class PainelProposta(QWidget):
             w.setVisible(False)  # só aparecem com REVISÃO marcada
         self.check_revisao.toggled.connect(self._trocar_revisao)
         for i, (chave, rotulo, dica) in enumerate((
-            ("produto", "Nº do produto", "ex.: 99-1124 (BLK000087)"),
+            ("produto", "Nº do produto", "ex.: 99-811"),
+            ("cliente", "Código do cliente", "só se houver, ex.: BLK000060"),
             ("numero", "Nº do desenho", "50- + código do item (sai sozinho)"),
             ("aprovador", "Aprovado por", "nome de quem aprovou a proposta"),
             ("descricao", "Descrição da revisão", "Emissão inicial"),
@@ -704,21 +705,22 @@ class PainelProposta(QWidget):
             ex = self._anterior(onde, dados["numero"], letra) if revisando else None
             descricao = dados["descricao"] or (
                 "Adequado conforme novas dimensões" if revisando else "Emissão inicial")
-            cb = Carimbo(numero=dados["numero"], produto=dados["produto"],
+            cb = Carimbo(numero=dados["numero"], produto=dados["produto"], cliente=dados["cliente"],
                          desenhista=DESENHISTA, aprovador=dados["aprovador"],
                          revisao=letra, descricao_revisao=descricao,
                          anteriores=list(ex.revisoes) if ex else [])
             raiz = self._pasta_dados or Path.cwd()
             pr = self.proposta
-            # palete fechado: o exemplo de carga fechada que mais se encaixa COM AS MESMAS
-            # MADEIRAS do palete proposto; sem exemplo assim, o PDF desenha a partir da proposta
+            # palete fechado: sempre desenhado a partir da proposta (usuário, 2026-12-11: o exemplo
+            # copiado do ZWCAD saía com 6 a 8 pilhas quando o pedido era de 1); do banco de
+            # embalagens só vêm as quantidades (fitas, cantoneiras, protetores)
             madeiras = fechamento.madeiras_do_palete(
                 sum(p.tipo == "cima" for p in pr.pecas), sum(p.tipo == "baixo" for p in pr.pecas),
                 pr.comprimento, pr.largura)
             sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura, madeiras)
             final = onde / nome_do_arquivo(dados["numero"], letra)
             previa = gerar_pdf(pr, Path(tempfile.mkdtemp(prefix="previa_palete_")) / final.name,
-                               cb, raiz / "logo_mg_escuro.png", sug.desenho, sug.embalagem)
+                               cb, raiz / "logo_mg_escuro.png", None, sug.embalagem)
             if not (confirmar or self._ver_previa)(previa, final):
                 self.resultado_pdf.setObjectName("dica")
                 self.resultado_pdf.setText("Desenho não salvo: voltou para corrigir.")

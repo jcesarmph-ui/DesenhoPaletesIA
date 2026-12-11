@@ -99,11 +99,19 @@ def qtd_madeiras_baixo(comprimento: float) -> int:
 
 
 def espalhar(inicio: float, fim: float, n: int) -> list[float]:
-    """n madeiras de 65 mm por igual entre inicio e fim (borda esquerda de cada uma)."""
+    """n madeiras de 65 mm por igual entre inicio e fim (borda esquerda de cada uma).
+
+    Posições em **milímetros inteiros**: a marcenaria mede com a trena e não consegue
+    acertar meio milímetro (usuário, 2026-12-11)."""
     if n == 1:
-        return [(inicio + fim - LARGURA_MADEIRA) / 2]
+        return [inteiro((inicio + fim - LARGURA_MADEIRA) / 2)]
     passo = (fim - inicio - LARGURA_MADEIRA) / (n - 1)
-    return [inicio + i * passo for i in range(n)]
+    return [inteiro(inicio + i * passo) for i in range(n)]
+
+
+def inteiro(v: float) -> float:
+    """Arredonda para o milímetro inteiro mais perto (0,5 sobe, sem o "par" do round)."""
+    return float(math.floor(v + 0.5))
 
 
 def peso_palete(comprimentos: list[float]) -> float:
@@ -131,8 +139,8 @@ def madeiras_por_coluna(larg_pilha: float, colunas: int, por_pilha: int,
     O material apoia nas madeiras de cima; cada pilha precisa de madeira nas duas bordas.
     Padrão (usuário, 2026-12-04, igual aos desenhos reais): **uma madeira no meio, centrada na
     divisa** entre duas pilhas, servindo às duas — 2 colunas de 365 com 2 por pilha →
-    [0, 332.5, 665]. Quando não aguenta, `juntas=True` põe **duas madeiras juntas** (uma de
-    cada pilha): 2 colunas de 400 com 3 por pilha → [0, 167.5, 335, 400, 567.5, 735].
+    [0, 333, 665]. Quando não aguenta, `juntas=True` põe **duas madeiras juntas** (uma de
+    cada pilha): 2 colunas de 400 com 3 por pilha → [0, 168, 335, 400, 568, 735].
     """
     grupos = grupos_por_pilha(larg_pilha, colunas, por_pilha, juntas)
     return sorted({x for g in grupos for x in g})
@@ -152,7 +160,7 @@ def grupos_por_pilha(larg_pilha: float, colunas: int, por_pilha: int,
     passo = larg_pilha / (por_pilha - 1)
 
     def borda(centro: float) -> float:  # a madeira da ponta fica toda dentro do palete
-        return round(min(max(centro - LARGURA_MADEIRA / 2, 0), total - LARGURA_MADEIRA), 3)
+        return inteiro(min(max(centro - LARGURA_MADEIRA / 2, 0), total - LARGURA_MADEIRA))
 
     return [[borda(c * larg_pilha + i * passo) for i in range(por_pilha)]
             for c in range(colunas)]

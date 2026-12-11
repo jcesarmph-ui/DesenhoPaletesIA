@@ -27,11 +27,11 @@ def test_com_rede_reforcos_no_lugar_certo():
     assert p.origem == "regras + rede"
     # vão = (1000 - 4*65) / 3 = 246,7: 1 vão do meio inteiro + 1 toco de 150 em cada ponta
     assert p.lista == [(4, 2000, "cima"), (3, 1000, "baixo"),
-                       (3, 246.7, "reforco"), (6, 150, "reforco")]
+                       (3, 246, "reforco"), (6, 150, "reforco")]
     reforcos = [pc for pc in p.pecas if pc.tipo == "reforco"]
     xs = sorted({round(pc.x, 1) for pc in reforcos})
     # toco da ponta esquerda encostado na 2ª madeira (x=311,7−150); da direita na 3ª (x=688,3)
-    assert xs == [161.7, 376.7, 688.3]
+    assert xs == [162, 377, 688]
     assert p.peso_palete_kg > 21.2
 
 
@@ -40,12 +40,12 @@ def test_quatro_pilhas_uma_madeira_no_meio():
     # regra por pilha — pilha de 400 (estreita) leva só as bordas, a do meio serve às duas
     p = propor(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4), RedeFalsa())
     xs = sorted(pc.x for pc in p.pecas if pc.tipo == "cima")
-    assert xs == [0, 367.5, 735] and p.colunas == 2
+    assert xs == [0, 368, 735] and p.colunas == 2
     assert (3, 1000, "cima") in p.lista
     # reforço de cada pilha fica dentro dela (nunca atravessa a madeira do meio)
     for pc in p.pecas:
         if pc.tipo == "reforco":
-            assert pc.x + pc.largura <= 367.5 + 0.1 or pc.x >= 432.5 - 0.1
+            assert pc.x + pc.largura <= 368 + 0.1 or pc.x >= 433 - 0.1
 
 
 def test_ajustes_da_pessoa():
@@ -55,7 +55,7 @@ def test_ajustes_da_pessoa():
     juntas = propor(pedido, ajustes=Ajustes(juntas=True))
     assert sorted(pc.x for pc in juntas.pecas if pc.tipo == "cima") == [0, 335, 400, 735]
     mais = propor(pedido, ajustes=Ajustes(madeiras=1))  # 3 por pilha, meio compartilhado
-    assert sorted(pc.x for pc in mais.pecas if pc.tipo == "cima") == [0, 167.5, 367.5, 567.5,
+    assert sorted(pc.x for pc in mais.pecas if pc.tipo == "cima") == [0, 168, 368, 568,
                                                                          735]
     # uma pilha só: + madeira = uma a mais no palete; nunca menos de 2
     um = Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000)
@@ -113,6 +113,6 @@ def test_mais_e_menos_madeira_de_baixo_redistribui_por_igual():
     menos = baixo(Ajustes(madeiras_baixo=-1))
     assert len(mais) == len(base) + 1 and len(menos) == max(len(base) - 1, 2)
     passos = {round(b - a, 3) for a, b in zip(mais, mais[1:], strict=False)}
-    assert len(passos) == 1  # espaçamento igual
+    assert max(passos) - min(passos) <= 1  # espaçamento igual (inteiros: até 1 mm de diferença)
     assert baixo(Ajustes(madeiras_baixo=-50)) == baixo(Ajustes(madeiras_baixo=-51))  # mínimo 2
     assert Ajustes(madeiras_baixo=1).texto() == "madeiras de baixo +1"

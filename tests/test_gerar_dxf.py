@@ -21,7 +21,7 @@ def test_dxf_gerado_e_lido_de_volta(tmp_path):
     assert (d.madeiras_baixo, d.comp_madeira_baixo) == (3, 1000)
     assert d.hachurados == 9  # todo reforço hachurado: 3 inteiros + 6 tocos
     linha = d.linha_csv()
-    assert linha["reforcos"] == "6x150 3x246.7"
+    assert linha["reforcos"] == "6x150 3x246"
     assert d.conferir == []
     assert d.cotas_h[0] == 1000 and d.cotas_v[0] == 2000
     assert 350 in d.cotas_v  # distância da corrente para 2000 de comprimento

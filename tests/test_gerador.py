@@ -24,8 +24,8 @@ def test_regras_de_quantidade_e_corrente():
 def test_proposta_de_um_pedido():
     pr = propor_palete(Pedido(esp=1.0, larg=1000, comp=2000, pedido_kg=1000))
     assert (pr.largura, pr.comprimento) == (1000, 2000)
-    assert pr.madeiras_cima == [0, 467.5, 935]  # 3 madeiras por igual na largura
-    assert pr.madeiras_baixo == [350, 967.5, 1585]  # a 350 da ponta (faixa 1801–2300)
+    assert pr.madeiras_cima == [0, 468, 935]  # 3 madeiras por igual na largura
+    assert pr.madeiras_baixo == [350, 968, 1585]  # a 350 da ponta (faixa 1801–2300)
     assert pr.peso_palete_kg == 21.2  # 3925 mm² × (3×2000 + 3×1000) × 0,6 g/cm³
     assert pr.chapas_por_pilha == 64  # ⌈1000 ÷ 15,7 kg⌉
     assert pr.altura_total == 194  # 64 × 1,0 + 130
@@ -49,7 +49,7 @@ def test_linha_no_formato_da_base():
     linha = linha_base(p)
     assert set(linha) == set(COLUNAS)
     assert linha["madeiras"] == "3x2000 3x1000"
-    assert linha["cotas_h"] == "1000 532.5" and linha["cotas_v"] == "2000 350"
+    assert linha["cotas_h"] == "1000 533" and linha["cotas_v"] == "2000 350"
 
 
 def test_ficticios_repetem_com_a_mesma_semente_e_respeitam_a_altura():
@@ -79,21 +79,21 @@ def test_grade_das_pilhas():
 
 def test_mais_de_uma_pilha_uma_madeira_no_meio():
     """Usuário (2026-12-04): a maioria é feita com UMA madeira no meio, centrada na divisa
-    entre as pilhas (como nos desenhos reais: 2 × 365 → madeiras em 0, 332,5 e 665)."""
+    entre as pilhas (como nos desenhos reais: 2 × 365 → madeiras em 0, 333 e 665)."""
     from desenho_paletes.base.gerador import madeiras_por_coluna
 
-    assert madeiras_por_coluna(365, 2, 2) == [0, 332.5, 665]
+    assert madeiras_por_coluna(365, 2, 2) == [0, 333, 665]
     # pilha larga: 3 por pilha, a do meio do palete serve às duas
-    assert madeiras_por_coluna(1000, 2, 3) == [0, 467.5, 967.5, 1467.5, 1935]
+    assert madeiras_por_coluna(1000, 2, 3) == [0, 468, 968, 1468, 1935]
     pr = propor_palete(Pedido(esp=1.0, larg=400, comp=500, pedido_kg=800, pilhas=4))
     assert (pr.largura, pr.comprimento, pr.grade) == (800, 1000, (2, 2))
-    assert pr.madeiras_cima == [0, 367.5, 735]  # pilha estreita (≤ 450): só as bordas
+    assert pr.madeiras_cima == [0, 368, 735]  # pilha estreita (≤ 450): só as bordas
 
 
 def test_duas_madeiras_juntas_quando_nao_aguenta():
     from desenho_paletes.base.gerador import madeiras_por_coluna
 
-    assert madeiras_por_coluna(400, 2, 3, juntas=True) == [0, 167.5, 335, 400, 567.5, 735]
+    assert madeiras_por_coluna(400, 2, 3, juntas=True) == [0, 168, 335, 400, 568, 735]
 
 
 def test_chapa_maior_que_a_maior_madeira():
