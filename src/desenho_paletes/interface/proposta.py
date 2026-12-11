@@ -711,16 +711,16 @@ class PainelProposta(QWidget):
                          anteriores=list(ex.revisoes) if ex else [])
             raiz = self._pasta_dados or Path.cwd()
             pr = self.proposta
-            # palete fechado: sempre desenhado a partir da proposta (usuário, 2026-12-11: o exemplo
-            # copiado do ZWCAD saía com 6 a 8 pilhas quando o pedido era de 1); do banco de
-            # embalagens só vêm as quantidades (fitas, cantoneiras, protetores)
+            # palete fechado: copia o exemplo do arquivo 2.1 do ZWCAD que for igual (mesmas
+            # madeiras e tamanho parecido); sem exemplo igual, o PDF desenha a partir da proposta
+            # (usuário, 2026-12-11)
             madeiras = fechamento.madeiras_do_palete(
                 sum(p.tipo == "cima" for p in pr.pecas), sum(p.tipo == "baixo" for p in pr.pecas),
                 pr.comprimento, pr.largura)
             sug = fechamento.sugerir(raiz, pr.comprimento, pr.largura, madeiras)
             final = onde / nome_do_arquivo(dados["numero"], letra)
             previa = gerar_pdf(pr, Path(tempfile.mkdtemp(prefix="previa_palete_")) / final.name,
-                               cb, raiz / "logo_mg_escuro.png", None, sug.embalagem)
+                               cb, raiz / "logo_mg_escuro.png", sug.desenho, sug.embalagem)
             if not (confirmar or self._ver_previa)(previa, final):
                 self.resultado_pdf.setObjectName("dica")
                 self.resultado_pdf.setText("Desenho não salvo: voltou para corrigir.")

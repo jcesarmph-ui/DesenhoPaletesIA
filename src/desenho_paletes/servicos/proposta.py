@@ -16,6 +16,7 @@ from desenho_paletes.base.gerador import (
     distancia_corrente,
     espalhar,
     grupos_por_pilha,
+    inteiro,
     peso_palete,
     propor_palete,
     qtd_madeiras_por_pilha,
@@ -134,6 +135,10 @@ def _reforcos_da_fileira(xs_cima: list[float], y: float, padrao: str) -> list[Pe
         elif por_ponta == 2:
             pecas += [Peca(v0, y, tamanho, LARGURA_MADEIRA, "reforco"),
                       Peca(v1 - tamanho, y, tamanho, LARGURA_MADEIRA, "reforco")]
+        elif len(vaos) == 1:  # vão único (ex.: uma pilha só entre duas madeiras): o toco fica
+            # CENTRALIZADO, senão o peso fica de um lado só (usuário, 2026-12-11)
+            x = inteiro(v0 + (v1 - v0 - tamanho) / 2)
+            pecas.append(Peca(x, y, tamanho, LARGURA_MADEIRA, "reforco"))
         else:  # 1 toco: encostado na madeira de dentro (mais perto do meio)
             x = v1 - tamanho if ponta_esq else v0
             pecas.append(Peca(x, y, tamanho, LARGURA_MADEIRA, "reforco"))

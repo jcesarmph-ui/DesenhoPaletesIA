@@ -27,7 +27,7 @@ DESENHOS = "cargas_fechadas.json"
 APROVADAS = "embalagens_aprovadas.csv"
 VIZINHOS = 5  # quantos exemplos parecidos votam
 # exemplo mais longe que isso (≈600 mm no comprimento ou 300 na largura) já tem outra cara
-DISTANCIA_MAX = 0.6
+DISTANCIA_MAX = 0.3  # "exemplo igual": tamanho bem parecido (usuário, 2026-12-11)
 
 
 @dataclass(frozen=True)

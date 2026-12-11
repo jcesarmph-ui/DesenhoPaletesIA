@@ -705,18 +705,17 @@ def _vista_embalada_gerada(pg, pr: PropostaCompleta, emb, area: pymupdf.Rect,
         alvos.setdefault(tipo, pt(xc, C, (Z + z_fim) / 2))
         alvos.setdefault("cantoneira_esq", pt(xc, C, Z - a / 2))
 
-    # A fita passa pela CAVA da madeira (a cava existe para isso — usuário, 2026-12-11): fica
-    # centrada numa madeira e desce até a abertura. A transversal corre no lado menor e desce
-    # na face de lado (x = L), centrada numa madeira de baixo, até a cava dela no chão; a
-    # longitudinal desce na face da frente (y = C), centrada numa madeira de cima, até a
-    # cava dela.
-    cava = CAVA_PROFUNDIDADE
+    # Só a fita que desce na face das cavas passa DENTRO da cava (usuário, 2026-12-11): a
+    # transversal desce na face de lado (x = L), centrada numa madeira de baixo ("horizontal"
+    # na vista de cima), até a cava dela. A outra (longitudinal) desce na face da frente
+    # (y = C) e NÃO usa cava: fica centralizada e dividida por igual na largura, descendo até
+    # o chão (se fosse nas madeiras de cima, ficariam todas na ponta).
     centros_y = sorted((c.y0 + c.y1) / 2 for c in caixas if c.tipo == "baixo")
-    centros_x = sorted((c.x0 + c.x1) / 2 for c in caixas if c.tipo == "cima")
     for yc in _escolher_centros(centros_y, emb.transversais):
-        fita_em_x(yc, cava, "transversal")
-    for xc in _escolher_centros(centros_x, emb.longitudinais):
-        fita_em_y(xc, MADEIRA + cava, "longitudinal")
+        fita_em_x(yc, CAVA_PROFUNDIDADE, "transversal")
+    n_long = emb.longitudinais
+    for i in range(n_long):
+        fita_em_y(L * (i + 0.5) / n_long, 0.0, "longitudinal")
     for c in protetores:  # os de trás primeiro (os da frente cobrem)
         for f in _faces(c, pt):
             poligono(f, 0.5)
