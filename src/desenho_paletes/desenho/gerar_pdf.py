@@ -596,6 +596,17 @@ def _vista_embalada(pg, pr: PropostaCompleta, carga: dict, area: pymupdf.Rect,
             _texto(pg, x0, y0 + tam * (0.9 + 1.25 * k), linha, tam, ITALICO)
 
 
+def _escolher_centros(centros: list[float], n: int) -> list[float]:
+    """n posições de fita entre as madeiras disponíveis, espalhadas por igual (a fita sempre
+    fica no centro de uma madeira, onde está a cava)."""
+    if not centros or n < 1:
+        return []
+    n = min(n, len(centros))
+    if n == 1:
+        return [centros[len(centros) // 2]]
+    return [centros[round(i * (len(centros) - 1) / (n - 1))] for i in range(n)]
+
+
 def _vista_embalada_gerada(pg, pr: PropostaCompleta, emb, area: pymupdf.Rect,
                            limite: pymupdf.Rect, tam: float = 9.0):
     """Palete fechado desenhado a partir da PROPOSTA (as mesmas madeiras do palete), quando
@@ -607,17 +618,32 @@ def _vista_embalada_gerada(pg, pr: PropostaCompleta, emb, area: pymupdf.Rect,
     cantoneiras onde a fita dobra na quina de cima e os protetores nos 4 cantos de cima.
     """
     contas = calcular_embalagem(pr)
-    L, C = pr.largura, pr.comprimento
+    caixas = _caixas(pr)
+    # tamanho real do palete desenhado (x = lado menor, y = lado maior)
+    L, C = max(c.x1 for c in caixas), max(c.y1 for c in caixas)
     base = 2 * MADEIRA
     # altura da carga exagerada quando é baixa (só visualização: senão vira uma folha)
     h = max(contas.altura_pilha, 0.15 * min(L, C))
     Z = base + h
-    w = 0.02 * max(L, C)  # largura da fita (exagerada para aparecer)
-    b = 0.06 * min(L, C)  # protetor de canto
+    # largura da fita (exagerada para aparecer, mas cabendo na cava de 30 mm)
+    w = min(0.02 * max(L, C), CAVA_LARGURA - 4)
+    b = min(0.06 * min(L, C), 24.0)  # lado do protetor (não passa da fita da madeira da ponta)
+    t = max(0.015 * min(L, C), 4.0)  # espessura da chapa do protetor (exagerada)
 
-    caixas = _caixas(pr)
-    protetores = [_Caixa(x, y, Z - b, x + b, y + b, Z + 0.15 * b, "protetor")
-                  for x, y in ((0, 0), (L - b, 0), (0, C - b), (L - b, C - b))]
+    # Protetor de canto = cantoneira em "L" que abraça a quina de cima: uma aba em cima da
+    # carga e uma aba descendo em cada face de fora. Só as abas que aparecem são desenhadas
+    # (a câmera vê as faces x = L e y = C); do fundo para a frente (usuário, 2026-12-11:
+    # antes eram cubos iguais soltos nos cantos, uma ilusão de ótica errada).
+    def aba(x0, y0, z0, x1, y1, z1):
+        return _Caixa(x0, y0, z0, x1, y1, z1, "protetor")
+
+    protetores = [
+        aba(0, 0, Z, b, b, Z + t),  # canto de trás: só aparece a aba de cima
+        aba(L - b, 0, Z, L, b, Z + t), aba(L, 0, Z - b, L + t, b, Z + t),
+        aba(0, C - b, Z, b, C, Z + t), aba(0, C, Z - b, b + t, C + t, Z + t),
+        aba(L - b, C - b, Z, L, C, Z + t), aba(L, C - b, Z - b, L + t, C + t, Z + t),
+        aba(L - b, C, Z - b, L, C + t, Z + t),
+    ]
 
     def proj(x, y, z):
         return (x - y) * COS30, (x + y) * SEN30 - z
@@ -679,22 +705,23 @@ def _vista_embalada_gerada(pg, pr: PropostaCompleta, emb, area: pymupdf.Rect,
         alvos.setdefault(tipo, pt(xc, C, (Z + z_fim) / 2))
         alvos.setdefault("cantoneira_esq", pt(xc, C, Z - a / 2))
 
-    menor_em_x = L <= C  # a transversal corre no lado menor
-    for i in range(emb.transversais):
-        if menor_em_x:
-            fita_em_x(C * (i + 0.5) / emb.transversais, 0.0, "transversal")
-        else:
-            fita_em_y(L * (i + 0.5) / emb.transversais, 0.0, "transversal")
-    for i in range(emb.longitudinais):
-        if menor_em_x:
-            fita_em_y(L * (i + 0.5) / emb.longitudinais, base, "longitudinal")
-        else:
-            fita_em_x(C * (i + 0.5) / emb.longitudinais, base, "longitudinal")
+    # A fita passa pela CAVA da madeira (a cava existe para isso — usuário, 2026-12-11): fica
+    # centrada numa madeira e desce até a abertura. A transversal corre no lado menor e desce
+    # na face de lado (x = L), centrada numa madeira de baixo, até a cava dela no chão; a
+    # longitudinal desce na face da frente (y = C), centrada numa madeira de cima, até a
+    # cava dela.
+    cava = CAVA_PROFUNDIDADE
+    centros_y = sorted((c.y0 + c.y1) / 2 for c in caixas if c.tipo == "baixo")
+    centros_x = sorted((c.x0 + c.x1) / 2 for c in caixas if c.tipo == "cima")
+    for yc in _escolher_centros(centros_y, emb.transversais):
+        fita_em_x(yc, cava, "transversal")
+    for xc in _escolher_centros(centros_x, emb.longitudinais):
+        fita_em_y(xc, MADEIRA + cava, "longitudinal")
     for c in protetores:  # os de trás primeiro (os da frente cobrem)
         for f in _faces(c, pt):
             poligono(f, 0.5)
     # cada texto aponta para uma peça do seu lado (as setas não cruzam o desenho)
-    alvos["protetor"] = pt(L, b / 2, Z - b / 2)  # protetor do canto da direita
+    alvos["protetor"] = pt(L + t, b / 2, Z - b / 2)  # protetor do canto da direita
     alvos["cantoneira"] = alvos.get("cantoneira_esq", alvos.get("cantoneira"))
 
     # textos com seta, como nos exemplos do ZWCAD: dois em cima, dois embaixo
